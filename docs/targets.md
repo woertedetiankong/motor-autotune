@@ -18,7 +18,7 @@ The first real target. Model string in the shopping list: `HD-1910-C001`.
 | Torque | About 9 to 10 kg·cm stall; one source cites 2.2 kg·cm rated at 4.8 V | reported; listings disagree |
 | Feedback | Position, speed, voltage, current, temperature | reported |
 | Modes | Angle, constant speed, constant current | reported |
-| Register table (addresses, sizes, units, which are persistent) | | **unknown** |
+| Register table (addresses, sizes, units, which are persistent) | Feetech has published none for the HD1910. Provisional source (plan rule 8, agreed 2026-12-06): Feetech's HLS memory table, each register "not confirmed on HD1910" until a readback on the owner's servo confirms it. The owner is asking Feetech for the real table | **unknown**; provisional |
 | Which Feetech protocol family and memory-table revision it follows | | **unknown** |
 | Whether position gains can be written to volatile memory | | **unknown** |
 | Built-in protections and their registers (angle limits, torque limit, temperature, voltage) | | **unknown** |

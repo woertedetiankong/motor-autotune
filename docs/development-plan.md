@@ -52,9 +52,16 @@ Each rule has a reason. If a situation comes up that the rule does not cover, ac
 3. **Do not edit the bench limits file, and do not loosen a limit check to make something pass.** The limits file belongs to the owner. If a limit blocks an experiment, report what was blocked and why.
 4. **The tool has no way to clear a device fault.** Recovery from a fault is a human decision. Do not add such a command, even as a convenience.
 5. **Every quantity carries an explicit unit.** In the workshop that motivated this project, an agent sent degrees to a tool expecting radians and the robot turned about 60 times too far. A bare number at any boundary is an error.
-6. **Nothing is copied from the Microduck rebuild repository** (`kissqy/Microduck-kissqy`). Its original parts are licensed for personal non-commercial use only, and this project will be released under a permissive licence. Take the Feetech protocol from Feetech's own documents.
+6. **Nothing is copied from the Microduck rebuild repository** (`kissqy/Microduck-kissqy`). Its original parts are licensed for personal non-commercial use only, and this project will be released under a permissive licence. Take the Feetech protocol from Feetech's own documents. The owner decided on 2026-12-06 that this holds for the whole repository, its `firmware/` folder (stated there as Apache-2.0) included: register addresses its driver uses may be compared with ours as a cross-check, but no code, table or file is copied.
 7. **Stay inside the scope.** No MCP server, no graphical interface, no agent harness, no FOC work in this stage. If a step seems to need one of these, stop and ask.
 8. **Facts about hardware come from `docs/targets.md` or a primary source, not from memory.** Several HD1910 facts are still unknown and retailer listings disagree. If you need an unknown fact, stop and ask; when a fact is confirmed, record it in `docs/targets.md` with its source.
+
+   **Provisional register source for the HD1910, agreed by the owner on 2026-12-06,** until Feetech's own memory table for the HD-1910-C001 arrives (the owner is asking Feetech or the seller). Feetech has published no HD1910 table; its HLS servo memory table ("磁编码HLS舵机-内存表解析", doc.feetech.cn) is used instead, under these conditions:
+   - Use the table from Feetech's own site, checked against it; a copy kept elsewhere is only a pointer.
+   - Every register taken from it is recorded in `docs/targets.md` as "HLS table, not confirmed on HD1910" until a read-only readback on the owner's own servo (step 10) confirms it: a value that makes sense (the firmware version matches, the voltage matches the supply, the position follows the horn turned by hand).
+   - Nothing is written to a register until it is confirmed that way, and then only to volatile memory (RAM). Persistent writes still need rule 2.
+   - What the HLS table and the readbacks do not settle stays "unknown": the control law of operating mode 4 (the factory default, which the HLS table does not list) and its P/D scaling, the behaviour on lost communication, and any register whose meaning differs. Work that depends on these (`tune`, an HD1910 actuator class for BAM) waits for Feetech's table.
+   - When Feetech's table arrives, it replaces the HLS table and every provisional row is checked against it.
 9. **Fix causes, not symptoms.** Do not special-case a test, widen a tolerance, or mark a test as skipped to get a pass. If a "Done when" check cannot be met after a real attempt, say so and show what you found.
 10. **Keep dependencies few.** The runtime needs `numpy`, `scipy`, `matplotlib` and `pyserial`. Add another only with a stated reason. Agreed 2026-12-06: an optional extra, `servobench[bam]`, may add `better-actuator-models` (core package only, not its `identification` extra), `optuna` and `cmaes`; the core tool must keep working without it.
 11. **Nothing leaves this machine without the owner's agreement.** That covers creating a public repository, pushing, and publishing a package.
@@ -294,7 +301,7 @@ Passing this step proves the machinery, not the model. Whether the model describ
 
 ### Step 9. Feetech protocol layer
 
-**Needs from the owner first.** Feetech's datasheet and register table for the HD-1910-C001, placed in `docs/reference/`.
+**Needs from the owner first.** Feetech's datasheet and register table for the HD-1910-C001, placed in `docs/reference/`. Until that table arrives, rule 8's provisional source applies (agreed 2026-12-06): the protocol layer and a register map built from Feetech's HLS table, every register marked as not confirmed on the HD1910. The "Done when" check on `docs/targets.md` is then met by rows marked provisional, and those rows are confirmed in step 10.
 
 **Goal.** Correct packets and a correct register map, proven without hardware.
 
@@ -310,7 +317,7 @@ Passing this step proves the machinery, not the model. Whether the model describ
 - A test proves that a persistent write is refused by default.
 - `docs/targets.md` has no remaining "unknown" row that this step depends on.
 
-**Stop and ask.** If the documents do not settle a register's meaning, size or scaling. Do not fill the gap from another Feetech model.
+**Stop and ask.** If the documents do not settle a register's meaning, size or scaling. Do not fill the gap from another Feetech model, except Feetech's HLS table as rule 8 allows.
 
 ### Step 10. HD1910 adapter, read-only, on the bench
 
@@ -443,13 +450,14 @@ The direction was agreed by the owner on 2026-12-06 (`docs/PRD.md` section 14). 
 **Goal.** `characterize --fit bam-m1` to `bam-m6` returns a verdict, the fitted parameters and a held-out error, using BAM's models but servobench's own loop, records and output.
 
 **Build.**
-- `analysis/fit_bam.py`: CMA-ES through Optuna over the BAM model's parameters, scoring the mean absolute position error from `Simulator.rollout_log`, as BAM does; a fixed seed; a trial budget and a time budget stated in the output; validation by holding out every run of one `kp`, as BAM does.
+- `analysis/fit_bam.py`: CMA-ES through Optuna over the BAM model's parameters, any of which can be held fixed at a stated value with its source (a datasheet, a measurement) and only the rest fitted, scoring the mean absolute position error from `Simulator.rollout_log`, as BAM does; a fixed seed; a trial budget and a time budget stated in the output; validation by holding out every run of one `kp`, as BAM does.
 - Output: the BAM params JSON (loadable with `bam.model.load_model`), the conditions of the measurement, the held-out error of each model tried, and the overlay plot.
 - Only importable BAM modules are used; `bam.fit` is never run as a subprocess.
 - The extra is optional: without it, `--fit bam-*` exits 2 with a message saying how to install it.
 
 **Done when.**
-- On logs generated by BAM's own simulator from known parameters, the fit recovers them within tolerances agreed with the owner, and reports what it cannot determine.
+- On logs generated by BAM's own simulator from known parameters, every parameter the data determines is recovered within 10 % without noise and 20 % with noise (step 8's tolerances, agreed with the owner 2026-12-06), and every parameter the data cannot determine is reported as not identifiable, with no value. A free fit that cannot tell several parameters apart must say so; JoyandAI found exactly this on a real HD1910 (`microduck_rl`, `docs/feetech_hd1910_pendulum_results.md`: free fits gave error_gain 2 to 6.5 against a measured 0.163), which is why the agreed test is the reporting, not only the recovery.
+- With some parameters held fixed at their true values, the rest are recovered within the same tolerances, and the output lists which were fixed and from what source.
 - On simulated servobench runs exported by B1, the command exits 0, lists its files, and reports the held-out error as measured, with no claim that the servobench simulator is a BAM model.
 - The core test suite passes with the extra not installed.
 
@@ -489,6 +497,8 @@ Design choices in the servo stage that this depends on: the narrow adapter contr
 ## Notes for the next session
 
 Add dated, one-line notes here when a step leaves something the next session must know.
+
+- 2026-12-06: Owner decisions: rule 8 has a provisional register source (Feetech's HLS table, each register confirmed by readback before use, volatile writes only); rule 6 covers Microduck's `firmware/` too (cross-check addresses only); B2's tolerances are step 8's, with fixed parameters supported. The owner will ask Feetech or the seller for the HD-1910-C001 memory table, asking about mode 4's control law, lost-communication behaviour and the protection registers. Leads from the research session, not yet checked here: the HD-1910-C001 spec PDF (JoyandAI/OpenMicroDuck) has no register table; JoyandAI/microduck_rl (Apache-2.0) has an archived HLS table and HD1910 readbacks (firmware 3.46, mode 4, P/D 32/40 at 50/51).
 
 - 2026-12-06: Step B1 done. Owner's decisions: `[load]` is now BAM's pendulum (`tip_mass`, `arm_mass`, `length` to the tip; the old `mass` key is refused with a message), and `servobench.model` uses the same inertia `(tip + arm/3) L^2` and gravity moment `(tip + arm/2) g L`; the template keeps 50 g at 100 mm with `arm_mass = "0 g"`, so every simulated figure noted above is unchanged. `kp` for `export-bam` is given by the user (`--kp`) until an adapter records the firmware P register (steps 9 and 10); make the HD1910 adapter read and record it in run.json, and let `export-bam` take it from there. Run records now keep `bench.load`; older records are refused by `export-bam`.
 - 2026-12-06: The `bam` extra applies only on Python 3.12 (BAM's pin). The core suite runs on 3.14 with `tests/test_bam_compat.py` skipped; with BAM: `UV_PROJECT_ENVIRONMENT=.venv-bam uv run --python 3.12 --extra bam pytest` (654 passed on 2026-12-06). BAM's gravity term (`Pendulum.compute_bias`) is the gravity torque itself, with servobench's sign, and position zero is hanging down in both, so positions are exported unconverted.
