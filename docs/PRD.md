@@ -2,6 +2,8 @@
 
 Status: agreed direction as of 2026-11-15. This replaces the original autotune-first PRD, which is kept in `docs/archive/` for history.
 
+Amended 2026-12-06: the owner agreed to build on Rhoban's BAM (Better Actuator Models) for the friction model and the fit, and to keep servobench focused on safe acquisition, verification and trustworthy data. See section 14. This amendment is written down so the owner's co-builder can review it.
+
 Working name: `servobench`. The name is a placeholder until the owner confirms it (see section 12).
 
 ## 1. Summary
@@ -26,7 +28,7 @@ Three commands, each usable on every supported actuator:
 | Command | Question it answers | Result |
 |---|---|---|
 | `check` | Is this actuator alive and set up correctly? | Pass or fail per item: responds, identity, direction, zero, limits, voltage, temperature, bus rate |
-| `characterize` | How does this actuator actually behave? | Response metrics, measured model parameters, a simulated-versus-real plot, parameters exported for a simulator |
+| `characterize` | How does this actuator actually behave? | Response metrics, measured model parameters, a simulated-versus-real plot, parameters exported for a simulator. With the optional BAM extra, BAM's friction models can be fitted to the same records (section 14) |
 | `tune` | Can the outer gains meet this target? | Before and after metrics against a stated target; the change is kept only if it is better |
 
 Every command returns a verdict first, then a few numbers, then paths to the files it wrote. Every run is saved as plain files in the user's repository.
@@ -95,7 +97,7 @@ Details of each target are in `docs/targets.md`.
 
 - **Without hardware.** All development and automated testing runs against the simulated actuator, including fault injection for the safety behaviour.
 - **Conformance.** Every adapter passes the same test suite.
-- **Proof on hardware.** The servo stage is complete when the tool has produced, on a real HD1910, a plot of simulated against real response before and after using the measured parameters, with the data published.
+- **Proof on hardware.** The servo stage is complete when the tool has produced, on a real HD1910, a plot of simulated against real response before and after using the measured parameters, with the data published. Since 2026-12-06 this includes a held-out comparison of servobench's own model, BAM fits on the same data, and the HD1910 parameters the Microduck training already uses (section 14).
 - **User test.** `characterize` is given to five course students. The signal looked for is whether they run it on a second actuator without being asked.
 
 ## 10. Out of scope for the first release
@@ -116,6 +118,7 @@ Details of each target are in `docs/targets.md`.
 | Python on the host, C on the board | The host work is orchestration and analysis, where Python's ecosystem and low barrier to contribution matter. Fast and trusted work lives on the board. |
 | Command line first, no MCP in version one | Coding agents already run command-line tools. MCP would add a second interface without adding capability. |
 | Own code, permissive licence | The Microduck rebuild repository is personal non-commercial only, so nothing is copied from it. |
+| Build on BAM for the friction model and fit; own the acquisition (2026-12-06) | BAM is a peer-reviewed, Apache-2.0 project that already does servo friction models well. Its acquisition side is thin (see section 14). Competing on model accuracy would redo published work; safe, well-documented acquisition is the gap. |
 
 ## 12. Open decisions for the owner
 
@@ -124,7 +127,65 @@ Details of each target are in `docs/targets.md`.
 - **Data licence** for published servo measurements.
 - **Bench rig.** Arm mass and length for the pendulum load, and the bench power supply.
 - **ServoHub host software.** What `servo_host` already does, so the FOC stage reuses it instead of duplicating it.
+- **BAM: Python version.** BAM 1.0.3 requires Python `>=3.12,<3.13`; servobench requires `>=3.11` and is developed on 3.14. Either the BAM extra requires 3.12, or the work waits until the upstream pin is relaxed (one of the proposed upstream changes).
+- **BAM: default model.** Whether servobench's own model stays the default for `check` and for rehearsal, with BAM used only for fitting and export.
+- **BAM: order of steps.** Decided 2026-12-06: B1 (`export-bam`) and B2 (the fit loop), which need no hardware, come before step 9. B3 (acquisition on the bench) after step 11 is proposed, not yet confirmed.
+- **BAM: acquisition safety.** BAM's trajectories swing to ±90° and one drops the arm with torque off. Neither is assumed; each needs the owner's agreement on the bench.
+- **BAM: other HD1910 parameter sets.** Whether step 12 also compares the public HD1910 fits in JoyandAI's `microduck_rl` (section 14), and the licence of each parameter file before it is used or stored (GitHub reports JoyandAI's `microduck_rl` as Apache-2.0 and its `OpenMicroDuck` with no recognised licence; Luwu's not checked).
 
 ## 13. How to proceed
 
 Development follows `docs/development-plan.md`, one step at a time. Each step ends with something that can be demonstrated and checked.
+
+## 14. Relation to BAM (agreed by the owner 2026-12-06)
+
+BAM (Better Actuator Models, <https://github.com/Rhoban/bam>, Apache-2.0, PyPI `better-actuator-models`) identifies servo actuators on a pendulum bench and ships friction models m1 to m6: Coulomb, Stribeck, load-dependent friction, and an electrical model with torque constant and winding resistance. It is described in M. Duclusaud, G. Passault, V. Padois and O. Ly, "Extended Friction Models for the Physics Simulation of Servo Actuators", ICRA 2025, pp. 12091–12097. The README and the docs credit BAM and cite this paper.
+
+### Who owns what
+
+| servobench owns | BAM owns |
+|---|---|
+| Safe acquisition: limits, rehearsal, safety monitor, cool-down, safe state | The friction models (m1 to m6) and the actuator controller models |
+| Data quality and complete run records with their conditions (voltage, temperature, load, gains, firmware) | The simulator that replays a log through a model |
+| Measured parameters with the conditions they were measured under, and a held-out verdict | The library of published parameters for other servos |
+| Board-side safety, later (FOC stage) | |
+
+### What was agreed
+
+1. Users install one tool. BAM is an optional dependency, `servobench[bam]`, using only BAM's core package. It is not vendored and not forked. A fork is considered only if upstream stops being maintained or refuses a change that cannot be worked around.
+2. servobench has its own small fit loop around BAM's importable pieces (`bam.model`, `bam.simulate.Simulator`, `bam.actuators`, `bam.testbench.Pendulum`, with `optuna` and `cmaes`), so a command such as `characterize --fit bam-m6` returns a verdict and numbers. It does not run BAM's `fit.py` as a subprocess.
+3. `export-bam` converts servobench run records into BAM's raw log format.
+4. A BAM acquisition set (BAM's trajectories at several position gains, written to volatile memory, and several loads) runs through the normal runner with rehearsal, limits and cool-down.
+5. Step 12 compares, on held-out data from the real HD1910: servobench's own model, BAM fits, and the public HD1910 fits (Luwu's, which the Microduck training uses today, and JoyandAI's if the owner agrees), each replayed under its own published conditions. It is framed as an independent, condition-recorded check of the public fits. What was measured is reported; the comparison is not tuned.
+6. Changes useful to BAM are prepared as upstream pull requests. Opening each one is outward-facing and needs the owner's go-ahead.
+
+### Facts behind the decision
+
+Read at BAM commit `279c482` (2026-11-23); checked again in this repository's session on 2026-12-06 by reading that commit's source.
+
+- Raw log: one JSON per run with top-level `mass` (point mass at the tip, kg), `arm_mass` (uniform rod, kg), `length` (m), `kp` (the firmware P register value, an integer), `vin` (V), `motor`, `trajectory`, and `entries[]` of `timestamp` (s), `position` (rad), `speed` (rad/s), `load`, `input_volts`, `goal_position` (rad), `torque_enable`. Position zero is the arm hanging down. `bam.testbench.Pendulum` reads `mass`, `arm_mass` and `length`; inertia is `mass·L² + arm_mass·L²/3`.
+- `bam/process.py` resamples a raw log to a fixed step (default 0.005 s) by linear interpolation. `Logs.make_batch` cuts every log to the shortest and takes the keys of the first log, so logs in one batch need the same keys and similar lengths. Validation holds out every log of one `kp`.
+- `bam/fit.py` is a script with argparse at module level. It runs Optuna with the CMA-ES sampler (bipop restarts), 100,000 trials by default, and scores the mean absolute error of simulated against logged position. With `--eval` it loads `"params.json"` and ignores `--output`.
+- `bam.model`, `bam.simulate`, `bam.actuators`, `bam.testbench` import only numpy (and BAM's own modules); the core package depends on numpy and colorama. Hardware drivers, Optuna, wandb and PyQt5 are in the `identification` extra.
+- BAM requires Python `>=3.12,<3.13` (PyPI 1.0.3).
+- The Feetech controller model, `STS3215Actuator`, models only the firmware's P loop (`error_gain` 0.166 and `max_pwm` 0.97, from oscilloscope measurements on STS3215) and a rate limit on the target. It has no position D term, no feedforward and no current limit.
+- BAM's Feetech recorder (`bam/feetech/record.py`) has `--port` and `--id` options but opens `/dev/ttyACM0` and uses id 1 regardless, writes `load` and `temp` as 0, does not record `arm_mass` (which `Pendulum` requires), and has no limits or rehearsal. Its session script (`all_record.py`) runs `kp` 4, 8, 16 and 32 over five trajectories, one of which (`brutal`) no longer exists in `bam/trajectory.py`. The trajectories last 6 s; `lift_and_drop` moves to −90° and then drops the arm with torque off; `sin_sin` and `up_and_down` swing to about ±90°.
+- BAM ships parameters for MX-64, MX-106, XL320, XL330, STS3215 (7.4 V), Waveshare ST3025 and eRob, not for the HD1910.
+
+### What the Microduck training uses today, and a correction
+
+The message that proposed this direction said Microduck's HD1910 values were borrowed from STS3215 identification and never measured on these servos. Reading the sources on 2026-12-06 gives a narrower picture, which the owner should know before calling step 12 "the first HD1910 identification":
+
+- The Microduck rebuild's servo training audit (`microduck-hd1910/training-console/docs/Servo-training-audit.en.md`) says it uses LuwuDynamics' `1910_m6.json` through BAM's `STS3215Actuator` controller class, with firmware P 5 and 7.4 to 8.0 V. A related baseline (fanhao375/microduck-replica) says the same file is Luwu's published HD1910 M6 parameters, not identified by that project. How Luwu obtained them was not checked.
+- The same audit lists public HD1910 fits from JoyandAI (`microduck_rl`, vendored BAM, `params/hd1910`, M1 to M6, a custom HD1910 actuator class with P and D conversion), measured at about 5 V with firmware P 32, and says they cannot simply be swapped in.
+- So HD1910 parameters for BAM exist publicly. What servobench adds is a measurement whose conditions are recorded, taken through a safe acquisition path, and validated on held-out data against those existing sets. The licence of the Luwu and JoyandAI parameter files was not checked; rule 6 of the plan (nothing from `kissqy/Microduck-kissqy`) still applies, and those documents are pointers only.
+- The same audit links an HD-1910-C001 specification (A/0, dated 2026-09-07) in JoyandAI's `OpenMicroDuck` repository. Whether it is Feetech's own document and whether it holds the register table was not checked; it may help with step 9.
+
+### Upstream changes to prepare for BAM
+
+Each is opened only with the owner's go-ahead.
+
+1. `fit.py --eval` should load the file named by `--output`.
+2. The fit as a callable function, not only a script.
+3. A relaxed Python pin.
+4. Later: an HD1910 actuator class and measured parameters with their conditions. JoyandAI's `microduck_rl` already has an HD1910 actuator class in its vendored BAM (P and D conversion, current and target-rate options; its D strength is marked unverified). Read it before proposing anything, and coordinate with JoyandAI or Rhoban rather than duplicating it. GitHub reports the `microduck_rl` repository as Apache-2.0 (checked 2026-12-06); the licence of the individual files is checked before any reuse.

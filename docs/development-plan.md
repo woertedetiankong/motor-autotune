@@ -29,6 +29,8 @@ Steps 1 to 8 need no hardware. Step 9 needs a document from the owner. Steps 10 
 - [x] 6. Analysis: step response and frequency response
 - [x] 7. Command line and `check`, on the simulated servo
 - [x] 8. Model fit, `characterize` and simulator export, on the simulated servo
+- [ ] B1. `export-bam` and the load fields BAM needs, on the simulated servo (no hardware; see "Steps for BAM" below)
+- [ ] B2. BAM fit loop, `characterize --fit bam-mN`, on simulated data (no hardware)
 - [ ] 9. Feetech protocol layer (needs the register table)
 - [ ] 10. HD1910 adapter, read-only, on the bench (needs hardware and the owner)
 - [ ] 11. First motion and conformance on the bench
@@ -36,6 +38,10 @@ Steps 1 to 8 need no hardware. Step 9 needs a document from the owner. Steps 10 
 - [ ] 13. `tune`
 - [ ] 14. `check` across the Microduck's 15 servos, read-only
 - [ ] 15. Release preparation
+
+Added 2026-12-06 for the BAM direction (`docs/PRD.md` section 14). The owner placed B1 and B2 before step 9. B3's place (after step 11) is proposed, not yet confirmed.
+
+- [ ] B3. BAM acquisition set on the bench (after step 11, with the owner)
 
 ## Rules for every step
 
@@ -50,7 +56,7 @@ Each rule has a reason. If a situation comes up that the rule does not cover, ac
 7. **Stay inside the scope.** No MCP server, no graphical interface, no agent harness, no FOC work in this stage. If a step seems to need one of these, stop and ask.
 8. **Facts about hardware come from `docs/targets.md` or a primary source, not from memory.** Several HD1910 facts are still unknown and retailer listings disagree. If you need an unknown fact, stop and ask; when a fact is confirmed, record it in `docs/targets.md` with its source.
 9. **Fix causes, not symptoms.** Do not special-case a test, widen a tolerance, or mark a test as skipped to get a pass. If a "Done when" check cannot be met after a real attempt, say so and show what you found.
-10. **Keep dependencies few.** The runtime needs `numpy`, `scipy`, `matplotlib` and `pyserial`. Add another only with a stated reason.
+10. **Keep dependencies few.** The runtime needs `numpy`, `scipy`, `matplotlib` and `pyserial`. Add another only with a stated reason. Agreed 2026-12-06: an optional extra, `servobench[bam]`, may add `better-actuator-models` (core package only, not its `identification` extra), `optuna` and `cmaes`; the core tool must keep working without it.
 11. **Nothing leaves this machine without the owner's agreement.** That covers creating a public repository, pushing, and publishing a package.
 
 ## Architecture
@@ -352,10 +358,12 @@ Passing this step proves the machinery, not the model. Whether the model describ
 - Run `characterize` on the bench servo with the pendulum load.
 - Compare default and fitted models on the held-out experiment.
 - Look at where the fitted model still disagrees with the servo, and write down what the model is missing. Backlash, voltage dependence and temperature dependence are likely candidates, but report what the data shows.
+- Amended 2026-12-06 (owner's agreement, `docs/PRD.md` section 14): on the same held-out data, also compare (a) servobench's own fitted model, (b) BAM fits from step B2 on data from step B3, and (c) the public HD1910 fits: LuwuDynamics' `1910_m6.json` through BAM's `STS3215Actuator` with firmware P 5 (what the Microduck training uses today), and, if the owner agrees, JoyandAI's M1 to M6. The sets were measured under different supplies, controllers and gains (the Microduck audit says JoyandAI's "cannot just swap JSON"), so each is replayed under its own published conditions, and each set's conditions are stated next to its error. The result is an independent check of the public fits with the conditions recorded, not "the first HD1910 identification". Parameter files from other projects are loaded for the comparison only after their licence is checked, and are not stored in this repository without the owner's agreement.
 
 **Done when.**
 - The run completes without a safety abort and produces the overlay plot, the fitted parameters with their identifiability, and the export files.
 - The held-out error of the default and fitted models is reported as measured. If the fitted model is not clearly better, that is the finding: report it and investigate the cause. Do not adjust the comparison until it looks good.
+- The held-out error of each parameter set in the comparison above is reported the same way, with the conditions each was measured under. Each set is run as published; none is adjusted to look better or worse.
 - `docs/targets.md` records the measured parameters and their conditions.
 
 **Stop and ask.** Before improving the model. Which effects are worth modelling is a decision to make with the owner, with the data in front of you.
@@ -397,7 +405,8 @@ Motion experiments on the assembled robot are out of scope. A sweep on one joint
 **Goal.** A stranger can install the tool, run it on the simulated servo in ten minutes, and understand what it measured on the real one.
 
 **Build.**
-- `README.md`: what the tool is; the step-12 plot and numbers on the first screen; install; a first run on the simulated servo; the safety model, including the honest limits; what is not supported.
+- `README.md`: what the tool is; the step-12 plot and numbers on the first screen; install; a first run on the simulated servo; the safety model, including the honest limits; what is not supported; credit to BAM with the ICRA 2025 citation (`docs/PRD.md` section 14).
+- The upstream changes for BAM listed in `docs/PRD.md` section 14, prepared as branches or patches. Opening each pull request needs the owner's go-ahead.
 - `docs/writing-an-adapter.md`: the contract, how to run the conformance suite, and how to hand the task to a coding agent.
 - The measured HD1910 parameters and their conditions as data files, under the data licence the owner chooses.
 - A changelog and a version.
@@ -408,6 +417,60 @@ Motion experiments on the assembled robot are out of scope. A sweep on one joint
 - The owner has reviewed the README and the published data.
 
 **Stop and ask.** Before creating a public repository, pushing, or publishing a package.
+
+### Steps for BAM
+
+The direction was agreed by the owner on 2026-12-06 (`docs/PRD.md` section 14). The owner confirmed the same day that B1 and B2 come before step 9; they need no hardware and run while step 9 waits for the register table. B3's place after step 11 is still a proposal.
+
+#### Step B1. `export-bam` and the load fields BAM needs
+
+**Goal.** Any servobench run record can be turned into a BAM raw log that BAM's own code accepts, with every value in the unit BAM expects.
+
+**Build.**
+- Bench file: the load as BAM describes it, a point mass at the tip and a uniform arm, each with its mass, and the length, all with units. The parser and the template gain the new keys (see the 2026-11-16 note on `limits.py`); the owner's own `bench.toml` is never edited by the tool. Decide with the owner how the existing single arm mass maps onto the two masses, and whether `model.py` (a point mass) should use the same split.
+- `export_bam.py` and a command `servobench export-bam RUN_DIR...`: from `run.json`, `samples.csv` and `commands.csv`, write BAM's header (`mass`, `arm_mass`, `length`, `kp`, `vin`, `motor`, `trajectory`) and `entries[]`. `torque_enable` per sample comes from the recorded enable and disable times. `kp` is the firmware register value the run used, recorded in the run; a run without one is refused, not filled in. `load` is written only if the record has a measured value with a stated scaling; otherwise the refusal or the placeholder is decided with the owner and stated in the output.
+- Positions are converted to BAM's convention (radians, zero with the arm hanging down); the bench file's zero is used and stated.
+
+**Done when.**
+- Exported simulated runs load with `bam.logs.Logs`, build a `bam.testbench.Pendulum`, and replay through `bam.simulate.Simulator.rollout_log` without error.
+- Unit tests cover each field's unit and sign, the hanging-down zero, torque-enable edges, and a refused record (missing `kp`, missing load fields).
+- Several exported runs of one experiment set pass `Logs.make_batch` (same keys, similar lengths), or the command says why not.
+
+**Stop and ask.** If the run record lacks something BAM needs and the only way to supply it is a guess.
+
+#### Step B2. BAM fit loop on simulated data
+
+**Goal.** `characterize --fit bam-m1` to `bam-m6` returns a verdict, the fitted parameters and a held-out error, using BAM's models but servobench's own loop, records and output.
+
+**Build.**
+- `analysis/fit_bam.py`: CMA-ES through Optuna over the BAM model's parameters, scoring the mean absolute position error from `Simulator.rollout_log`, as BAM does; a fixed seed; a trial budget and a time budget stated in the output; validation by holding out every run of one `kp`, as BAM does.
+- Output: the BAM params JSON (loadable with `bam.model.load_model`), the conditions of the measurement, the held-out error of each model tried, and the overlay plot.
+- Only importable BAM modules are used; `bam.fit` is never run as a subprocess.
+- The extra is optional: without it, `--fit bam-*` exits 2 with a message saying how to install it.
+
+**Done when.**
+- On logs generated by BAM's own simulator from known parameters, the fit recovers them within tolerances agreed with the owner, and reports what it cannot determine.
+- On simulated servobench runs exported by B1, the command exits 0, lists its files, and reports the held-out error as measured, with no claim that the servobench simulator is a BAM model.
+- The core test suite passes with the extra not installed.
+
+**Stop and ask.** If BAM's Python pin blocks installation on the agreed Python version.
+
+#### Step B3. BAM acquisition set on the bench
+
+**Needs.** Steps 9 to 11 done; step 9 shows that the position P gain can be written to volatile memory; the owner present.
+
+**Goal.** Data BAM can fit, recorded safely: BAM's trajectories at several P gains and loads, through the normal runner.
+
+**Build and run, with the owner.**
+- BAM's trajectories as servobench experiment specs, rehearsed and checked against the bench limits like any other. Travel and torque-off phases are agreed with the owner first: BAM's own set swings to about ±90° and drops the arm with torque off, and neither is assumed.
+- Several P gains, each a volatile write restored after the run. The values are agreed with the owner from step 9's register table, not copied from BAM's STS3215 set.
+- Several loads, each recorded in the run.
+
+**Done when.**
+- The set completes with no safety abort, each run's record complete, and `export-bam` turns the set into logs that pass `Logs.make_batch`.
+- Every gain written was restored, shown by a read-back after the set.
+
+**Stop and ask.** If a trajectory the owner agreed to is refused by rehearsal or the limits: report it, do not loosen anything.
 
 ## After the servo stage: FOC with ServoHub
 
@@ -426,6 +489,8 @@ Design choices in the servo stage that this depends on: the narrow adapter contr
 ## Notes for the next session
 
 Add dated, one-line notes here when a step leaves something the next session must know.
+
+- 2026-12-06: Direction change agreed by the owner (relayed from a research session in another window, facts re-checked here against BAM commit `279c482`): build on BAM for the friction model and fit; servobench owns safe acquisition and trustworthy data. See `docs/PRD.md` section 14 and the proposed steps B1 to B3. The owner then placed B1 and B2 before step 9; the other open questions are in PRD section 12. Two corrections to the relayed findings are recorded in PRD section 14: public HD1910 BAM parameters already exist (Luwu, JoyandAI), and BAM's `brutal` trajectory no longer exists.
 
 - 2026-11-16: Second review, for steps 9 to 11: `Description.call_time_max_s` is now required: the longest any one adapter call takes to return or raise, whether or not the device answers. The Feetech adapter must set the serial port's read and write timeouts (counting any retries it makes) so that every call keeps to it, declare that worst case, never wait on the bus without a timeout, and pass the conformance tests on it, including the one for a device that does not answer (`ConformanceTarget.make_silent`, for example an id no servo on the bus has).
 - 2026-11-16: Second review: the runner refuses an adapter whose `call_time_max_s` is more than half of `sample_gap_max` (`GAP_CALLS_MIN` = 2), states the worst case from the last good reading to the stop request as `sample_gap_max + call_time_max_s` (`runner.stop_time_max_s`, 0.22 s on the simulated servo with the template), and stops a run on any call longer than declared (`call_time_exceeded`, exit 4). The factor of two and the template's 200 ms were reasoned on the simulator only; in step 10, measure the real servo's longest read (`check`'s bus item reports `read_time_longest_s`) and settle both with the owner.
