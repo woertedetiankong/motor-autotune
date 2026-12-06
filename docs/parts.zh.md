@@ -644,17 +644,9 @@ stop reason
 
 ## Actuators
 
-The one interface to an actuator, and the simulated servo behind it.
-: 通向执行器的唯一接口，以及它背后的仿真舵机。
 
-Everything else in the tool talks to an actuator through one narrow interface, so that a new actuator needs only one new piece of code. Today a single actuator sits behind it: a simulated servo, built on a mathematical model of a position servo swinging a pendulum arm. The same model is reused when a real servo's behaviour is fitted.
-: 工具里其余的一切都通过一个很窄的接口和执行器打交道，所以接入一种新执行器只需要新写一段代码。目前接口后面只有一种执行器：仿真舵机，它建立在“位置舵机带动摆臂”的数学模型之上。拟合真实舵机的行为时，用的也是同一个模型。
 
-Real servo adapter
-: 真实舵机适配器
 
-not built yet: plan steps 9 to 11
-: 还没做：计划第 9 到 11 步
 
 same calls
 : 同样的调用
@@ -1229,3 +1221,74 @@ fit, parameters
 
 verdict, parameters
 : 结论、参数
+
+## Feetech protocol
+
+The one interface to an actuator, the simulated servo behind it, and the protocol for a real one.
+: 通向执行器的唯一接口、它背后的仿真舵机，以及真实舵机的通信协议。
+
+Everything else in the tool talks to an actuator through one narrow interface, so that a new actuator needs only one new piece of code. Today a single actuator sits behind it: a simulated servo, built on a mathematical model of a position servo swinging a pendulum arm. The same model is reused when a real servo's behaviour is fitted. The protocol and register map for the real HD1910 exist, but no adapter uses them yet.
+: 工具的其余部分都通过一个窄接口和执行器打交道，所以接入新执行器只需要写一段新代码。目前接口后面只有一个执行器：仿真舵机，它基于一个位置舵机带动摆臂的数学模型。拟合真实舵机的行为时也复用同一个模型。真实 HD1910 的通信协议和寄存器表已经写好，但还没有适配器使用它们。
+
+Feetech protocol
+: 飞特协议
+
+packets and register map; the HD1910 adapter comes in step 10
+: 数据包和寄存器表；HD1910 适配器在第 10 步
+
+Packets for Feetech's servo bus, and the HD1910's register map with a guard on every write.
+: 飞特舵机总线的数据包，以及 HD1910 的寄存器表，每次写入都要过一道关。
+
+Feetech servos are driven by small packets of bytes: a header, the servo's number, the instruction and a checksum. This part builds the packets the tool needs (ping, read, write and their multi-servo forms) and checks every reply byte by byte, refusing one that is cut short, corrupted or from the wrong servo, and keeping every error bit the servo sets. It never sends the instructions that reset a servo, recalibrate its zero or restore its settings.
+: 飞特舵机靠一小包一小包的字节来驱动：包头、舵机编号、指令和校验和。这个部件构造工具需要的数据包（查询、读、写，以及它们的多舵机形式），并逐字节检查每个应答：被截断的、损坏的、来自错误舵机的应答都会被拒绝，舵机置上的每个错误位都会保留。它从不发送复位舵机、重新校准零位或恢复参数的指令。
+
+The register map says where each value lives in the servo's memory, how many bytes it takes, its unit, and whether it survives a power cycle. Feetech has published no map for the HD1910, so this one is taken from Feetech's map for its HLS series and marked unconfirmed until a reading on the owner's servo checks it. Until then the guard refuses every write; a write the servo would keep after power-off also needs the owner's explicit confirmation. Nothing here does any I/O yet.
+: 寄存器表说明每个值存在舵机内存的哪里、占几个字节、单位是什么、断电后是否保留。飞特没有发布 HD1910 的寄存器表，所以这份取自飞特 HLS 系列的表，并标为未确认，直到在主人的舵机上读一次来核对。在那之前，这道关拒绝一切写入；舵机断电后仍会保留的写入，还需要主人明确确认。这里目前还不做任何收发。
+
+it decides which writes may reach a real servo
+: 它决定哪些写入可以到达真实舵机
+
+Real servo
+: 真实舵机
+
+the HD1910 on the bus, from step 10
+: 总线上的 HD1910，从第 10 步起
+
+Register map
+: 寄存器表
+
+HLS table, provisional for the HD1910
+: HLS 表，暂用于 HD1910
+
+Write guard
+: 写入把关
+
+read-only, range, persistent, unconfirmed
+: 只读、范围、持久、未确认
+
+Packets
+: 数据包
+
+ping, read, write, sync read and write
+: 查询、读、写、同步读写
+
+Reply check
+: 应答检查
+
+header, length, checksum, ID
+: 包头、长度、校验和、ID
+
+register, count
+: 寄存器、计数值
+
+allowed write
+: 放行的写入
+
+request bytes
+: 请求字节
+
+reply bytes
+: 应答字节
+
+status, values
+: 状态、数值

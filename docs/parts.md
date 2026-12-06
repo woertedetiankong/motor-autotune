@@ -281,9 +281,9 @@ First violation -> Experiment runner: stop reason `Violation`
 
 # Actuators
 
-The one interface to an actuator, and the simulated servo behind it.
+The one interface to an actuator, the simulated servo behind it, and the protocol for a real one.
 Icon: plug
-Explain: Everything else in the tool talks to an actuator through one narrow interface, so that a new actuator needs only one new piece of code. Today a single actuator sits behind it: a simulated servo, built on a mathematical model of a position servo swinging a pendulum arm. The same model is reused when a real servo's behaviour is fitted.
+Explain: Everything else in the tool talks to an actuator through one narrow interface, so that a new actuator needs only one new piece of code. Today a single actuator sits behind it: a simulated servo, built on a mathematical model of a position servo swinging a pendulum arm. The same model is reused when a real servo's behaviour is fitted. The protocol and register map for the real HD1910 exist, but no adapter uses them yet.
 
 ```flow
 Safe experiments <-> Adapter contract: setpoints, readings
@@ -292,7 +292,7 @@ Adapter contract <-> Simulated servo: same calls
 Safe experiments <-> Simulated servo: rehearsal
 Simulated servo <-> Servo model: commands, motion
 Results <-> Servo model: model replay
-Real servo adapter | not built yet: plan steps 9 to 11
+Feetech protocol | packets and register map; the HD1910 adapter comes in step 10
 ```
 
 ## Adapter contract
@@ -344,6 +344,30 @@ Catch up <-> Servo model: commands, motion
 Catch up -> Take reading: true state
 Injected faults -> Take reading: stuck, too hot
 Take reading -> Bus transaction: noisy sample
+```
+
+## Feetech protocol
+
+Packets for Feetech's servo bus, and the HD1910's register map with a guard on every write.
+Icon: plug
+Sensitive: it decides which writes may reach a real servo
+Rule: No persistent write to a device without the owner confirming that specific write. (CLAUDE.md, 2026-11-16)
+Explain: Feetech servos are driven by small packets of bytes: a header, the servo's number, the instruction and a checksum. This part builds the packets the tool needs (ping, read, write and their multi-servo forms) and checks every reply byte by byte, refusing one that is cut short, corrupted or from the wrong servo, and keeping every error bit the servo sets. It never sends the instructions that reset a servo, recalibrate its zero or restore its settings.
+Explain: The register map says where each value lives in the servo's memory, how many bytes it takes, its unit, and whether it survives a power cycle. Feetech has published no map for the HD1910, so this one is taken from Feetech's map for its HLS series and marked unconfirmed until a reading on the owner's servo checks it. Until then the guard refuses every write; a write the servo would keep after power-off also needs the owner's explicit confirmation. Nothing here does any I/O yet.
+- `src/servobench/adapters/feetech.py`
+- `src/servobench/adapters/hd1910.py`
+
+```flow
+Real servo | the HD1910 on the bus, from step 10 | plug | external
+Register map | HLS table, provisional for the HD1910
+Write guard | read-only, range, persistent, unconfirmed
+Packets | ping, read, write, sync read and write
+Reply check | header, length, checksum, ID
+Register map -> Write guard: register, count
+Write guard -> Packets: allowed write `write`
+Packets -> Real servo: request bytes
+Real servo -> Reply check: reply bytes
+Reply check -> Register map: status, values
 ```
 
 ## Servo model

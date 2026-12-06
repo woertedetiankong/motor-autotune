@@ -31,7 +31,7 @@ Steps 1 to 8 need no hardware. Step 9 needs a document from the owner. Steps 10 
 - [x] 8. Model fit, `characterize` and simulator export, on the simulated servo
 - [x] B1. `export-bam` and the load fields BAM needs, on the simulated servo (no hardware; see "Steps for BAM" below)
 - [x] B2. BAM fit, `servobench fit-bam`, on simulated data (no hardware)
-- [ ] 9. Feetech protocol layer (needs the register table)
+- [x] 9. Feetech protocol layer (provisional HLS register table, rule 8)
 - [ ] 10. HD1910 adapter, read-only, on the bench (needs hardware and the owner)
 - [ ] 11. First motion and conformance on the bench
 - [ ] 12. `characterize` on the real servo: the first public result
@@ -62,6 +62,7 @@ Each rule has a reason. If a situation comes up that the rule does not cover, ac
    - Nothing is written to a register until it is confirmed that way, and then only to volatile memory (RAM). Persistent writes still need rule 2.
    - What the HLS table and the readbacks do not settle stays "unknown": the control law of operating mode 4 (the factory default, which the HLS table does not list) and its P/D scaling, the behaviour on lost communication, and any register whose meaning differs. Work that depends on these (`tune`, an HD1910 actuator class for BAM) waits for Feetech's table.
    - When Feetech's table arrives, it replaces the HLS table and every provisional row is checked against it.
+   - Where it was read (2026-12-06): Feetech's own wiki, <https://ftservo.github.io/ftservo-wiki/>, which <https://www.feetech.cn/> links to, at commit `5637b79`. doc.feetech.cn could not be reached over HTTPS from the development machine, so the two were not compared. The wiki lists the HD-1910-C001's own memory table as still to be supplied.
 9. **Fix causes, not symptoms.** Do not special-case a test, widen a tolerance, or mark a test as skipped to get a pass. If a "Done when" check cannot be met after a real attempt, say so and show what you found.
 10. **Keep dependencies few.** The runtime needs `numpy`, `scipy`, `matplotlib` and `pyserial`. Add another only with a stated reason. Agreed 2026-12-06: an optional extra, `servobench[bam]`, may add `better-actuator-models` (core package only, not its `identification` extra); the core tool must keep working without it. (`optuna` and `cmaes` were agreed too, then dropped the same day when B2 chose least squares.)
 11. **Nothing leaves this machine without the owner's agreement.** That covers creating a public repository, pushing, and publishing a package.
@@ -327,6 +328,7 @@ Passing this step proves the machinery, not the model. Whether the model describ
 
 **Build and run, with the owner.**
 - Open the port, ping the servo, read the model and firmware version, position, voltage, temperature, and the servo's own limit and protection registers.
+- Check the readbacks that decide whether step 9's provisional map holds, and stop and ask if one does not: byte order (2) is 0; angle resolution (30) is 1, which the angle conversions assume; operating mode (33) is 0, as Feetech's model page says (a third-party readback reported 4, whose control law no document gives); and every reply's status byte is 0. Record each confirmed register in `docs/targets.md` and set its `confirmed` flag in `adapters/hd1910.py` in the same commit. Writes stay refused until then.
 - Measure the fastest sampling rate that stays reliable and the timing jitter, and record both in `docs/targets.md`.
 - Complete the adapter's describe from what was actually read.
 - Add hardware tests under a marker that is skipped unless explicitly enabled.
@@ -497,6 +499,8 @@ Design choices in the servo stage that this depends on: the narrow adapter contr
 ## Notes for the next session
 
 Add dated, one-line notes here when a step leaves something the next session must know.
+
+- 2026-12-06: Step 9 done, on the provisional HLS table (rule 8). Sources, with commits, are in `docs/targets.md` section 1. `adapters/feetech.py` encodes PING, READ, WRITE, REG WRITE, ACTION, SYNC READ and SYNC WRITE only (never RESET, calibration, restore, backup or restart) and is tested against every worked example in Feetech's protocol page. `adapters/hd1910.py` is the map in `docs/targets.md` section 1.2 (a test checks the two agree); signed values are sign and magnitude (BIT15, or BIT10 for load), as Feetech's `HLSCL.cpp` decodes them. Every write is refused for now: EEPROM registers and opening the lock flag need a `PersistentWriteConfirmation`, and no register is confirmed on the HD1910. Feetech's model page (feetechrc.com/510257) gives mode 0 as the default and lists modes 0 to 2; the reported mode 4 is a third-party lead, settled by step 10's readback. That the reply's status byte uses register 65's bits is an assumption: `status_faults` names every set bit either way.
 
 - 2026-12-06: Step B2 done (`servobench fit-bam`). Owner's decisions: a separate offline command, and least squares from several starts (default 8) instead of CMA-ES. `max_velocity` is searched only up to the fastest goal speed in the fitted logs (above it the residual is flat and starts get stuck); a fit at that cap is not identifiable, with a lower bound. Unseen directions use the column-normalised Jacobian with a floor of 1e-6 of the largest singular value (on a small slow sine, kt, R, error gain and viscous friction trade off at 1e-8), and the reason names the tangled parameters. A fit at a non-zero BAM bound is not identifiable. BAM tests: `UV_PROJECT_ENVIRONMENT=.venv-bam uv run --python 3.12 --extra bam pytest -m bam` (10 passed, about 4 min). On B1's simulated step exports the result is `partial`: armature, q_offset and max_velocity are not determined by short steps; B3's data is what BAM's fit needs. BAM has no HD1910 actuator; the actuator model for it is still open (PRD section 14).
 
