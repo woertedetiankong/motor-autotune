@@ -43,6 +43,7 @@ from servobench.commands import (
     unexpected_error,
 )
 from servobench.commands import export_bam as export_bam_command
+from servobench.commands import fit_bam as fit_bam_command
 from servobench.commands import runs as runs_command
 from servobench.commands.characterize import run_characterize
 from servobench.commands.check import run_check
@@ -195,6 +196,62 @@ def build_parser() -> argparse.ArgumentParser:
         " file is never overwritten",
     )
     export_bam.set_defaults(handler=_export_bam)
+
+    fit_bam = commands.add_parser(
+        "fit-bam",
+        help="fit one of BAM's friction models to BAM logs, and say what the data determine",
+        description="Fit one of BAM's friction models (m1 to m6) with one of BAM's actuators to"
+        " BAM logs (export-bam writes them), using BAM's own model and simulator, and report each"
+        " parameter with its uncertainty, or as not identifiable with the reason. Some logs are"
+        " held out to check the fit. BAM's parameters file is written only when every fitted"
+        " parameter is identifiable. Needs BAM (the bam extra, Python 3.12). Only files are read"
+        " and written; no actuator is contacted.",
+    )
+    _json_option(fit_bam)
+    fit_bam.add_argument(
+        "logs", nargs="+", metavar="LOG", help="BAM log files, or directories of them"
+    )
+    fit_bam.add_argument(
+        "--model", required=True, choices=fit_bam_command.fb.MODELS, help="BAM's friction model"
+    )
+    fit_bam.add_argument(
+        "--actuator",
+        required=True,
+        metavar="NAME",
+        help="BAM's actuator model, for example sts3215 (Feetech); BAM has none for the HD1910",
+    )
+    fit_bam.add_argument(
+        "--fix",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE UNIT:SOURCE",
+        help="hold a parameter at a value from a stated source instead of fitting it, for"
+        ' example "kt=0.735 N m/A:Feetech datasheet"; may be given more than once',
+    )
+    fit_bam.add_argument(
+        "--holdout-kp",
+        type=_whole_number,
+        metavar="N",
+        help="hold out the logs with this kp (default: the highest kp, or the last log when"
+        " there is only one kp)",
+    )
+    fit_bam.add_argument(
+        "--starts",
+        type=_count,
+        default=fit_bam_command.fb.STARTS,
+        metavar="N",
+        help=f"how many starting points to search from (default: {fit_bam_command.fb.STARTS})",
+    )
+    fit_bam.add_argument(
+        "--seed", type=_whole_number, default=0, metavar="N", help="seed for the random starts"
+    )
+    fit_bam.add_argument(
+        "--out",
+        metavar="DIR",
+        help=f"a new directory for the files (default: {fit_bam_command.DEFAULT_OUT_ROOT}/<time>-"
+        "<model>-<actuator>)",
+    )
+    fit_bam.set_defaults(handler=_fit_bam)
     return parser
 
 
@@ -337,6 +394,19 @@ def _export_bam(args: argparse.Namespace) -> CommandResult:
     return export_bam_command.export(args.runs, kp=args.kp, out_dir=args.out)
 
 
+def _fit_bam(args: argparse.Namespace) -> CommandResult:
+    return fit_bam_command.fit(
+        args.logs,
+        model=args.model,
+        actuator=args.actuator,
+        fixes=args.fix,
+        holdout_kp=args.holdout_kp,
+        starts=args.starts,
+        seed=args.seed,
+        out_dir=args.out,
+    )
+
+
 def _bench_error(command: str, error: BenchFileError) -> CommandResult:
     problems = [f"{error.source}: {problem}" for problem in error.problems]
     first = problems[0] if problems else f"{error.source}: invalid"
@@ -463,6 +533,8 @@ def _text(result: CommandResult) -> str:
         lines += _runs_text(result.metrics)
     if result.command == export_bam_command.COMMAND:
         lines += _export_bam_text(result.metrics)
+    if result.command == fit_bam_command.COMMAND and "parameters" in result.metrics:
+        lines += ["", *_bam_parameters_text(result.metrics)]
     if result.run_dir:
         lines += ["", f"record: {result.run_dir}"]
     if result.error is not None:
@@ -542,4 +614,20 @@ def _export_bam_text(metrics: dict) -> list[str]:
         lines.append(f"  refused  {item['run_dir']}  {item['reason']}")
     if lines:
         lines.insert(0, "")
+    return lines
+
+
+def _bam_parameters_text(metrics: dict) -> list[str]:
+    lines = []
+    for name, entry in metrics["parameters"].items():
+        unit = entry["unit"]
+        if entry["status"] == "identifiable":
+            shown = f"{entry['value']:.4g} +/- {entry['uncertainty']:.2g} {unit}"
+        elif entry["status"] == "fixed":
+            shown = f"{entry['value']:.4g} {unit}, fixed: {entry['source']}"
+        elif entry.get("lower_bound") is not None:
+            shown = f"not identifiable; at least {entry['lower_bound']:.4g} {unit}"
+        else:
+            shown = "not identifiable: " + entry["reason"]
+        lines.append(f"  {name:<32} {shown}")
     return lines

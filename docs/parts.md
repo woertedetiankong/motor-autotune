@@ -66,6 +66,7 @@ Health check <-> Results: run, record
 Characterize <-> Results: runs, fit
 Past runs <-> Results: saved records
 Command line <-> BAM export: run folders, files
+Command line <-> BAM fit: log files, fit
 ```
 
 ## Command line
@@ -90,6 +91,7 @@ Run command <-> Health check: bench, result
 Run command <-> Characterize: bench, result
 Run command <-> Past runs: run name, result
 Run command <-> BAM export: run folders, files
+Run command <-> BAM fit: log files, fit
 Run command -> Write result: command result `CommandResult`
 Write result -> Engineer or agent: verdict, exit code
 ```
@@ -370,7 +372,7 @@ Parameters -> Equations of motion: gains, friction, arm
 
 Turns a recorded run into numbers, a fitted model and files on disk.
 Icon: database
-Explain: Once a run is recorded, this group measures it and keeps it. It measures step and frequency response, fits the servo model to several runs, writes the fitted model in a form a simulator can load, saves every run as a folder of plain files with a plot, and turns saved runs into logs that BAM, an outside library of friction models, can fit. None of it needs an actuator: it works from recorded timestamps and values, live or loaded back from disk.
+Explain: Once a run is recorded, this group measures it and keeps it. It measures step and frequency response, fits the servo model to several runs, writes the fitted model in a form a simulator can load, saves every run as a folder of plain files with a plot, turns saved runs into logs that BAM, an outside library of friction models, can fit, and fits BAM's models to such logs. None of it needs an actuator: it works from recorded timestamps and values, live or loaded back from disk.
 
 ```flow
 Run folder | plain files under runs/ | database | external
@@ -384,6 +386,10 @@ BAM logs | raw JSON files for BAM, under bam_raw/ | database | external
 Commands <-> BAM export: run folders, kp
 BAM export <-> Run records: saved records
 BAM export -> BAM logs: one file per run
+BAM library | Rhoban's models and simulator | flask | external
+Commands <-> BAM fit: log files, fit
+BAM logs -> BAM fit: log files
+BAM fit <-> BAM library: parameters, positions
 ```
 
 ## Response analysis
@@ -502,6 +508,31 @@ Check run -> Build log: usable run `bam_log`
 Check run -> Commands: refusal, reason
 Build log -> BAM logs: one file per run `write_log`
 Build log -> Commands: files, notes
+```
+
+## BAM fit
+
+Fits one of BAM's friction models to BAM logs and says what the data determine.
+Icon: flask
+Explain: The `fit-bam` command reads BAM logs, resamples raw ones the way BAM does, and holds some back: those recorded at one position gain, so the fit is checked on data it never saw. It then searches for the model parameters that make BAM's own simulator reproduce the recorded positions, starting from several points, because a single start can stop in a wrong answer that looks almost as good.
+Explain: Each parameter comes back with how well the data pin it down. One the data cannot determine, alone or only as a combination with others, is reported as not identifiable with the reason, never with a number, and then no parameter file for BAM is written. A person can hold a parameter at a value from a stated source, with its unit. It only reads and writes files, needs the optional BAM extra on Python 3.12, and takes minutes.
+- `src/servobench/analysis/fit_bam.py`
+- `src/servobench/commands/fit_bam.py`
+
+```flow
+BAM logs | raw or processed JSON for BAM | database | external
+BAM library | Rhoban's models and simulator | flask | external
+Fit files | fit.json, plot, parameters, under bam_fits/ | database | external
+Read logs | resample, hold some out
+Search | least squares from several starts
+Judge | uncertainty, agreement, bounds
+Commands -> Read logs: log files, model
+BAM logs -> Read logs: log files
+Read logs -> Search: fitted logs `fit_bam`
+Search <-> BAM library: parameters, positions
+Search -> Judge: best fit
+Judge -> Fit files: fit, parameters `bam_params`
+Judge -> Commands: verdict, parameters
 ```
 
 # Project support

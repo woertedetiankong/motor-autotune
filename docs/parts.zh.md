@@ -835,8 +835,8 @@ gains, friction, arm
 Turns a recorded run into numbers, a fitted model and files on disk.
 : 把记录下来的运行变成数值、拟合出的模型和磁盘上的文件。
 
-Once a run is recorded, this group measures it and keeps it. It measures step and frequency response, fits the servo model to several runs, writes the fitted model in a form a simulator can load, saves every run as a folder of plain files with a plot, and turns saved runs into logs that BAM, an outside library of friction models, can fit. None of it needs an actuator: it works from recorded timestamps and values, live or loaded back from disk.
-: 一次运行被记录下来之后，由这个区来测量它、保存它。它测量阶跃响应和频率响应，用几次运行拟合舵机模型，把拟合出的模型写成仿真器能加载的形式，把每次运行存成一个文件夹，里面是普通文件和一张图，并把保存的运行转成外部摩擦模型库 BAM 能拟合的日志。这一切都不需要执行器：它只用记录下来的时间戳和数值工作，不管是刚测的还是从磁盘读回的。
+Once a run is recorded, this group measures it and keeps it. It measures step and frequency response, fits the servo model to several runs, writes the fitted model in a form a simulator can load, saves every run as a folder of plain files with a plot, turns saved runs into logs that BAM, an outside library of friction models, can fit, and fits BAM's models to such logs. None of it needs an actuator: it works from recorded timestamps and values, live or loaded back from disk.
+: 一次运行被记录下来之后，由这个区来测量它、保存它。它测量阶跃响应和频率响应，用几次运行拟合舵机模型，把拟合出的模型写成仿真器能加载的形式，把每次运行存成一个文件夹，里面是普通文件和一张图，把保存的运行转成外部摩擦模型库 BAM 能拟合的日志，并用这类日志拟合 BAM 的模型。这一切都不需要执行器：它只用记录下来的时间戳和数值工作，不管是刚测的还是从磁盘读回的。
 
 results, saved records
 : 结果、存下的记录
@@ -1161,3 +1161,71 @@ refusal, reason
 
 files, notes
 : 文件与说明
+
+## BAM fit
+
+BAM fit
+: BAM 拟合
+
+log files, fit
+: 日志文件、拟合
+
+BAM library
+: BAM 库
+
+Rhoban's models and simulator
+: Rhoban 的模型和仿真器
+
+log files
+: 日志文件
+
+parameters, positions
+: 参数、位置
+
+Fits one of BAM's friction models to BAM logs and says what the data determine.
+: 用 BAM 日志拟合 BAM 的一种摩擦模型，并说明数据能确定什么。
+
+The `fit-bam` command reads BAM logs, resamples raw ones the way BAM does, and holds some back: those recorded at one position gain, so the fit is checked on data it never saw. It then searches for the model parameters that make BAM's own simulator reproduce the recorded positions, starting from several points, because a single start can stop in a wrong answer that looks almost as good.
+: `fit-bam` 命令读取 BAM 日志，按 BAM 的方式对原始日志重采样，并留出一部分：某一个位置增益下录的那些，这样拟合结果会在它没见过的数据上检验。然后它寻找能让 BAM 自己的仿真器重现录下的位置的模型参数，从多个起点出发，因为只从一个起点出发，可能停在一个看起来差不多好、其实错误的答案上。
+
+Each parameter comes back with how well the data pin it down. One the data cannot determine, alone or only as a combination with others, is reported as not identifiable with the reason, never with a number, and then no parameter file for BAM is written. A person can hold a parameter at a value from a stated source, with its unit. It only reads and writes files, needs the optional BAM extra on Python 3.12, and takes minutes.
+: 每个参数都会附上数据把它确定到什么程度。数据确定不了的参数（无论是单独确定不了，还是只能和别的参数作为组合确定），会标为不可辨识并说明原因，绝不给出数值，这时也不写给 BAM 的参数文件。人可以把某个参数固定在一个有出处的值上，必须写单位。它只读写文件，需要 Python 3.12 上的可选 BAM 组件，要跑几分钟。
+
+raw or processed JSON for BAM
+: 给 BAM 的原始或已处理 JSON
+
+Fit files
+: 拟合文件
+
+fit.json, plot, parameters, under bam_fits/
+: fit.json、图、参数，在 bam_fits/ 下
+
+Read logs
+: 读日志
+
+resample, hold some out
+: 重采样，留出一部分
+
+Search
+: 搜索
+
+least squares from several starts
+: 多起点最小二乘
+
+Judge
+: 判定
+
+uncertainty, agreement, bounds
+: 不确定度、一致性、边界
+
+log files, model
+: 日志文件、模型
+
+fitted logs
+: 拟合用的日志
+
+fit, parameters
+: 拟合、参数
+
+verdict, parameters
+: 结论、参数

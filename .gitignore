@@ -17,3 +17,4 @@ htmlcov/
 runs/
 .venv-bam/
 bam_raw/
+bam_fits/

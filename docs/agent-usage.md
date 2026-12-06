@@ -29,6 +29,7 @@ Any other adapter is real hardware. A motor has no undo, and the human's hand on
 | `servobench runs --json` | To see recent runs, newest first | Nothing; it reads the run records |
 | `servobench runs show [RUN] --json` | To read one run's full result again (default: the newest). Its own verdict only says whether the record could be read; the run's verdict is `metrics.run.verdict` | Nothing |
 | `servobench export-bam --kp N RUN_DIR... --json` | When the human wants runs fitted with BAM (Better Actuator Models). `--kp` is the servo firmware's position P gain as its raw register value during those runs; ask the human for it, never guess it | Nothing; it reads run records and writes BAM raw logs (default under `bam_raw/`) |
+| `servobench fit-bam --model mN --actuator NAME LOG... --json` | When the human wants one of BAM's friction models fitted to BAM logs. Needs the bam extra (Python 3.12). Only `--fix` values the human gives with a source | Nothing; it reads BAM logs and writes `fit.json`, a plot and, only when every fitted parameter is identifiable, `bam_params.json` (default under `bam_fits/`) |
 | `servobench init` | Only to create a bench file where none exists, in a scratch directory or when the human asks | Nothing. The template's limits are placeholders that suit only the simulated servo |
 
 `tune` does not exist yet.
@@ -126,6 +127,17 @@ Two limits of the result, which you should mention when you report one: the para
 - A run is refused, with its reason under `metrics.refused`, when it did not complete, was run without a `[load]`, was recorded before records kept the load (2026-12-06), or has no supply-voltage readings. Verdict `pass` when every run was exported, `partial` when some were refused, `refused` (exit 2) when none could be. An existing file is never overwritten.
 - `metrics.batch_notes` warns when the logs differ in length or fields: BAM fits a batch only up to its shortest log, so fit logs of the same experiment together.
 - BAM itself needs Python 3.12. In this repository: `UV_PROJECT_ENVIRONMENT=.venv-bam uv run --python 3.12 --extra bam ...`.
+
+### `fit-bam`
+
+`fit-bam` fits one of BAM's friction models (`--model m1` to `m6`) with one of BAM's actuator models (`--actuator`, for example `sts3215`; BAM has none for the HD1910) to BAM logs, with BAM's own model and simulator, and reports each parameter with its standard uncertainty or as not identifiable with the reason. It never contacts an actuator. Raw logs (from `export-bam`) are resampled as `bam.process` does; logs already processed are taken as they are.
+
+- Some logs are held out to check the fit: those of `--holdout-kp`, else those of the highest kp, else (one kp) the last log by file name. At least two logs are needed. `metrics.holdout_mae_rad` is the error on them, beside `initial_holdout_mae_rad`, the error of BAM's initial values.
+- The search is least squares from `--starts` starting points (default 8; the first is BAM's initial values, the rest random from `--seed`). `metrics.search.runs` lists each. The firmware speed limit `max_velocity` is searched only up to the fastest goal speed in the fitted logs; a fit at that cap is reported as not identifiable with `lower_bound`.
+- A parameter is `identifiable` when its uncertainty is at most 10 % of its size and the starts that reached the best fit agree on it. Otherwise it is `not_identifiable`, with `value` null and a `reason`, which names the parameters it is tangled with when the data determine only a combination. Report those as not identifiable; do not quote `fitted_value` as a measurement.
+- `--fix "name=value unit:source"` holds a parameter at a stated value, for example `--fix "kt=0.735 N m/A:Feetech datasheet"`. The unit is required and checked. Use it only with a value and source the human gives; never fix a parameter just to make the rest identifiable or to get a parameters file.
+- Verdict `pass` when every fitted parameter is identifiable and `bam_params.json` (loadable by `bam.model.load_model`) was written; `partial` (exit 0) when not, and no parameters file is written; `error` (exit 2) for bad arguments or logs, or when BAM is not installed; exit 4 when a file cannot be written. Output goes to a new directory, never under `runs/`.
+- It takes minutes: each start simulates every log a few hundred times.
 
 ## Exit codes and what to do next
 

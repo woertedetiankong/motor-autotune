@@ -30,7 +30,7 @@ Steps 1 to 8 need no hardware. Step 9 needs a document from the owner. Steps 10 
 - [x] 7. Command line and `check`, on the simulated servo
 - [x] 8. Model fit, `characterize` and simulator export, on the simulated servo
 - [x] B1. `export-bam` and the load fields BAM needs, on the simulated servo (no hardware; see "Steps for BAM" below)
-- [ ] B2. BAM fit loop, `characterize --fit bam-mN`, on simulated data (no hardware)
+- [x] B2. BAM fit, `servobench fit-bam`, on simulated data (no hardware)
 - [ ] 9. Feetech protocol layer (needs the register table)
 - [ ] 10. HD1910 adapter, read-only, on the bench (needs hardware and the owner)
 - [ ] 11. First motion and conformance on the bench
@@ -63,7 +63,7 @@ Each rule has a reason. If a situation comes up that the rule does not cover, ac
    - What the HLS table and the readbacks do not settle stays "unknown": the control law of operating mode 4 (the factory default, which the HLS table does not list) and its P/D scaling, the behaviour on lost communication, and any register whose meaning differs. Work that depends on these (`tune`, an HD1910 actuator class for BAM) waits for Feetech's table.
    - When Feetech's table arrives, it replaces the HLS table and every provisional row is checked against it.
 9. **Fix causes, not symptoms.** Do not special-case a test, widen a tolerance, or mark a test as skipped to get a pass. If a "Done when" check cannot be met after a real attempt, say so and show what you found.
-10. **Keep dependencies few.** The runtime needs `numpy`, `scipy`, `matplotlib` and `pyserial`. Add another only with a stated reason. Agreed 2026-12-06: an optional extra, `servobench[bam]`, may add `better-actuator-models` (core package only, not its `identification` extra), `optuna` and `cmaes`; the core tool must keep working without it.
+10. **Keep dependencies few.** The runtime needs `numpy`, `scipy`, `matplotlib` and `pyserial`. Add another only with a stated reason. Agreed 2026-12-06: an optional extra, `servobench[bam]`, may add `better-actuator-models` (core package only, not its `identification` extra); the core tool must keep working without it. (`optuna` and `cmaes` were agreed too, then dropped the same day when B2 chose least squares.)
 11. **Nothing leaves this machine without the owner's agreement.** That covers creating a public repository, pushing, and publishing a package.
 
 ## Architecture
@@ -447,13 +447,13 @@ The direction was agreed by the owner on 2026-12-06 (`docs/PRD.md` section 14). 
 
 #### Step B2. BAM fit loop on simulated data
 
-**Goal.** `characterize --fit bam-m1` to `bam-m6` returns a verdict, the fitted parameters and a held-out error, using BAM's models but servobench's own loop, records and output.
+**Goal.** `servobench fit-bam --model m1..m6 --actuator NAME LOG...` returns a verdict, the fitted parameters and a held-out error, using BAM's models but servobench's own loop, records and output. Changed 2026-12-06 with the owner: a separate command that reads BAM logs, not an option of `characterize`, because BAM's fit wants its own data (one trajectory at several kp values, from step B3), and `characterize` would rerun experiments; and least squares from several starts instead of Optuna's CMA-ES, because on BAM-simulated logs CMA-ES with 1500 trials per start ended in false minima (kt and R 40 to 98 % off) while least squares from random starts found the true parameters from half of them. Optuna and cmaes are not dependencies.
 
 **Build.**
-- `analysis/fit_bam.py`: CMA-ES through Optuna over the BAM model's parameters, any of which can be held fixed at a stated value with its source (a datasheet, a measurement) and only the rest fitted, scoring the mean absolute position error from `Simulator.rollout_log`, as BAM does; a fixed seed; a trial budget and a time budget stated in the output; validation by holding out every run of one `kp`, as BAM does.
-- Output: the BAM params JSON (loadable with `bam.model.load_model`), the conditions of the measurement, the held-out error of each model tried, and the overlay plot.
+- `analysis/fit_bam.py`: least squares (scipy) from several starts over the BAM model's parameters, any of which can be held fixed at a stated value with its source (a datasheet, a measurement) and only the rest fitted, on the position residual of `Simulator.rollout_log` with the control recomputed, as BAM simulates; the mean absolute error BAM scores by reported beside the RMS; a fixed seed; the number of starts, the evaluations and the time stated in the output; validation by holding out every run of one `kp`, as BAM does.
+- Output: the BAM params JSON (loadable with `bam.model.load_model`, written only when every fitted parameter is identifiable), the conditions of each log (load, supply, kp, trajectory), the held-out error of the fitted model beside that of BAM's initial values (one model per run; compare models by running it once per model), and the overlay plot.
 - Only importable BAM modules are used; `bam.fit` is never run as a subprocess.
-- The extra is optional: without it, `--fit bam-*` exits 2 with a message saying how to install it.
+- The extra is optional: without it, `fit-bam` exits 2 with a message saying how to install it.
 
 **Done when.**
 - On logs generated by BAM's own simulator from known parameters, every parameter the data determines is recovered within 10 % without noise and 20 % with noise (step 8's tolerances, agreed with the owner 2026-12-06), and every parameter the data cannot determine is reported as not identifiable, with no value. A free fit that cannot tell several parameters apart must say so; JoyandAI found exactly this on a real HD1910 (`microduck_rl`, `docs/feetech_hd1910_pendulum_results.md`: free fits gave error_gain 2 to 6.5 against a measured 0.163), which is why the agreed test is the reporting, not only the recovery.
@@ -497,6 +497,8 @@ Design choices in the servo stage that this depends on: the narrow adapter contr
 ## Notes for the next session
 
 Add dated, one-line notes here when a step leaves something the next session must know.
+
+- 2026-12-06: Step B2 done (`servobench fit-bam`). Owner's decisions: a separate offline command, and least squares from several starts (default 8) instead of CMA-ES. `max_velocity` is searched only up to the fastest goal speed in the fitted logs (above it the residual is flat and starts get stuck); a fit at that cap is not identifiable, with a lower bound. Unseen directions use the column-normalised Jacobian with a floor of 1e-6 of the largest singular value (on a small slow sine, kt, R, error gain and viscous friction trade off at 1e-8), and the reason names the tangled parameters. A fit at a non-zero BAM bound is not identifiable. BAM tests: `UV_PROJECT_ENVIRONMENT=.venv-bam uv run --python 3.12 --extra bam pytest -m bam` (10 passed, about 4 min). On B1's simulated step exports the result is `partial`: armature, q_offset and max_velocity are not determined by short steps; B3's data is what BAM's fit needs. BAM has no HD1910 actuator; the actuator model for it is still open (PRD section 14).
 
 - 2026-12-06: Owner decisions: rule 8 has a provisional register source (Feetech's HLS table, each register confirmed by readback before use, volatile writes only); rule 6 covers Microduck's `firmware/` too (cross-check addresses only); B2's tolerances are step 8's, with fixed parameters supported. The owner will ask Feetech or the seller for the HD-1910-C001 memory table, asking about mode 4's control law, lost-communication behaviour and the protection registers. Leads from the research session, not yet checked here: the HD-1910-C001 spec PDF (JoyandAI/OpenMicroDuck) has no register table; JoyandAI/microduck_rl (Apache-2.0) has an archived HLS table and HD1910 readbacks (firmware 3.46, mode 4, P/D 32/40 at 50/51).
 

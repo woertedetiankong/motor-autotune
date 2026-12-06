@@ -15,7 +15,8 @@ dependencies = [
 
 [project.optional-dependencies]
 # BAM (Better Actuator Models, Apache-2.0), core package only, for checking
-# export-bam against BAM and (plan step B2) fitting its friction models.
+# export-bam against BAM and for fit-bam (plan step B2), which searches with
+# scipy, not BAM's Optuna, so Optuna and cmaes are not needed.
 # BAM 1.0.3 requires Python 3.12, so the extra applies only there; the core
 # tool works without it. Agreed with the owner 2026-12-06 (plan rule 10).
 bam = [
