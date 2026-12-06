@@ -23,7 +23,7 @@ from servobench.limits import TEMPLATE, parse_bench
 from servobench.model import DEFAULT_DT_S, DEFAULT_PARAMS, PendulumLoad, simulate
 
 DEG = math.radians(1.0)
-LOAD = PendulumLoad(mass_kg=0.05, com_distance_m=0.1)
+LOAD = PendulumLoad(tip_mass_kg=0.05, length_m=0.1)
 BENCH = parse_bench(TEMPLATE.encode())
 Q = 2 * math.pi / 4096
 

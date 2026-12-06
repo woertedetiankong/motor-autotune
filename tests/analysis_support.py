@@ -25,7 +25,7 @@ from servobench.limits import TEMPLATE, parse_bench
 from servobench.model import DEFAULT_DT_S, DEFAULT_PARAMS, PendulumLoad, ServoParams, simulate
 
 DEG = math.radians(1.0)
-LOAD = PendulumLoad(mass_kg=0.05, com_distance_m=0.1)  # the template's arm
+LOAD = PendulumLoad(tip_mass_kg=0.05, length_m=0.1)  # the template's arm
 NOISELESS = dict(noise=False, jitter_s=0.0)  # quantisation stays on: it is the sensor
 
 

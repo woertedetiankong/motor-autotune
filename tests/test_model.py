@@ -16,7 +16,7 @@ from servobench.model import (
     simulate,
 )
 
-LOAD = PendulumLoad(mass_kg=0.05, com_distance_m=0.1)
+LOAD = PendulumLoad(tip_mass_kg=0.05, length_m=0.1)
 
 
 def params(**changes) -> ServoParams:
@@ -33,9 +33,19 @@ def run(model, start_rad, duration_s, *, torque_on, setpoint_rad=None, dt_s=0.00
 
 def test_load_from_bench():
     assert PendulumLoad.from_bench(None) == PendulumLoad()
-    load = PendulumLoad.from_bench(Load(mass_kg=0.05, length_m=0.1))
+    load = PendulumLoad.from_bench(Load(tip_mass_kg=0.05, arm_mass_kg=0.0, length_m=0.1))
     assert load.inertia_kg_m2 == pytest.approx(0.05 * 0.1**2)
     assert load.gravity_torque_max_n_m == pytest.approx(0.05 * GRAVITY_M_S2 * 0.1)
+
+
+def test_pendulum_load_is_bams_tip_mass_on_a_uniform_arm():
+    # bam.testbench.Pendulum: inertia m L^2 + M L^2 / 3, gravity (m + M / 2) g L sin(q).
+    load = PendulumLoad(tip_mass_kg=0.04, arm_mass_kg=0.03, length_m=0.12)
+    assert load.inertia_kg_m2 == pytest.approx((0.04 + 0.03 / 3) * 0.12**2)
+    assert load.gravity_torque_max_n_m == pytest.approx((0.04 + 0.03 / 2) * GRAVITY_M_S2 * 0.12)
+    assert load.mass_kg == pytest.approx(0.07)
+    assert load.com_distance_m == pytest.approx((0.04 * 0.12 + 0.03 * 0.06) / 0.07)
+    assert PendulumLoad().com_distance_m == 0.0
 
 
 @pytest.mark.parametrize(

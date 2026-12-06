@@ -417,8 +417,8 @@ limits, settings
 Reads the owner's `bench.toml` (target, limits, load) and the unit rules every number passes.
 : 读取主人的 `bench.toml`（目标、限制、负载），以及每个数值都要经过的单位规则。
 
-`bench.toml` is a small file the owner writes: which actuator and how to reach it, the limits (travel, speed, current, temperature, voltage, longest experiment, cool-down), and the load attached. Every value in it is written with a unit, such as "45 deg", and is converted once, here, to standard units; a number without a unit is refused. The whole file is checked and every problem is reported together; an unknown key is an error, so a typo in a limit cannot be silently ignored.
-: `bench.toml` 是主人写的一个小文件：用哪个执行器、怎样连上它，各项限制（行程、速度、电流、温度、电压、最长实验时间、冷却时间），以及装在上面的负载。里面每个值都带单位，比如 "45 deg"，并且只在这里换算一次，变成标准单位；不带单位的数字会被拒绝。整个文件会被检查，所有问题一起报出来；不认识的键也算错误，所以限制里的拼写错误不会被悄悄忽略。
+`bench.toml` is a small file the owner writes: which actuator and how to reach it, the limits (travel, speed, current, temperature, voltage, longest experiment, cool-down), and the load attached (the weight at the tip, the arm's own mass, and its length). Every value in it is written with a unit, such as "45 deg", and is converted once, here, to standard units; a number without a unit is refused. The whole file is checked and every problem is reported together; an unknown key is an error, so a typo in a limit cannot be silently ignored.
+: `bench.toml` 是主人写的一个小文件：用哪个执行器、怎样连上它，各项限制（行程、速度、电流、温度、电压、最长实验时间、冷却时间），以及装在上面的负载（末端的配重、摆臂自身的质量和它的长度）。里面每个值都带单位，比如 "45 deg"，并且只在这里换算一次，变成标准单位；不带单位的数字会被拒绝。整个文件会被检查，所有问题一起报出来；不认识的键也算错误，所以限制里的拼写错误不会被悄悄忽略。
 
 The tool reads this file and never writes it. The one exception is `servobench init`, which creates a commented template and refuses to overwrite an existing file. Each load also takes a fingerprint of the file's exact bytes, stored in every run record, so a change to the limits is visible afterwards. It does not prevent a change: real enforcement is the servo's own protections and the power supply's current limit.
 : 工具只读这个文件，从不写它。唯一的例外是 `servobench init`，它会生成一份带注释的模板，并且拒绝覆盖已有的文件。每次读入时还会对文件的原始字节取一个指纹，存进每条运行记录，所以限制被改过事后能看出来。它并不能阻止改动：真正起强制作用的是舵机自身的保护和电源的限流。
@@ -785,8 +785,8 @@ The equations of a position servo swinging a pendulum arm.
 This is the mathematics shared by the simulated servo and the model fit. The servo pushes toward its commanded position with a gain, is damped, has a torque limit, friction, and a short delay before it acts on a command; gravity pulls on the arm. The servo's own numbers are the unknowns that the fit estimates; the arm's mass and length come from the bench file.
 : 这是仿真舵机和模型拟合共用的数学。舵机以一个增益朝指令位置推，带阻尼，有力矩上限和摩擦，收到指令后要过一小段延迟才起作用；重力拉着摆臂。舵机自身的这些数值是拟合要估计的未知量；摆臂的质量和长度来自台架文件。
 
-It assumes the arm hangs straight down at position zero and is a point mass, so a bench rig mounted differently needs a decision before real use. It advances in fixed small time steps and can answer for any time in between.
-: 它假定摆臂在零位时竖直下垂，并且是一个质点，所以台架如果装法不同，在真正使用之前需要先做决定。它以固定的小时间步推进，并能给出其间任意时刻的状态。
+It assumes the arm hangs straight down at position zero, and describes it as BAM does: a weight at the tip of a uniform arm, so the same bench file serves both. A bench rig mounted differently needs a decision before real use. It advances in fixed small time steps and can answer for any time in between.
+: 它假定摆臂在零位时竖直下垂，并且按 BAM 的方式描述它：一根均匀摆臂，末端挂一个配重，这样同一份台架文件两边都能用。台架如果装法不同，在真正使用之前需要先做决定。它以固定的小时间步推进，并能给出其间任意时刻的状态。
 
 Replay
 : 回放
@@ -835,8 +835,8 @@ gains, friction, arm
 Turns a recorded run into numbers, a fitted model and files on disk.
 : 把记录下来的运行变成数值、拟合出的模型和磁盘上的文件。
 
-Once a run is recorded, this group measures it and keeps it. It measures step and frequency response, fits the servo model to several runs, writes the fitted model in a form a simulator can load, and saves every run as a folder of plain files with a plot. None of it needs an actuator: it works from recorded timestamps and values, live or loaded back from disk.
-: 一次运行被记录下来之后，由这个区来测量它、保存它。它测量阶跃响应和频率响应，用几次运行拟合舵机模型，把拟合出的模型写成仿真器能加载的形式，并把每次运行存成一个文件夹，里面是普通文件和一张图。这一切都不需要执行器：它只用记录下来的时间戳和数值工作，不管是刚测的还是从磁盘读回的。
+Once a run is recorded, this group measures it and keeps it. It measures step and frequency response, fits the servo model to several runs, writes the fitted model in a form a simulator can load, saves every run as a folder of plain files with a plot, and turns saved runs into logs that BAM, an outside library of friction models, can fit. None of it needs an actuator: it works from recorded timestamps and values, live or loaded back from disk.
+: 一次运行被记录下来之后，由这个区来测量它、保存它。它测量阶跃响应和频率响应，用几次运行拟合舵机模型，把拟合出的模型写成仿真器能加载的形式，把每次运行存成一个文件夹，里面是普通文件和一张图，并把保存的运行转成外部摩擦模型库 BAM 能拟合的日志。这一切都不需要执行器：它只用记录下来的时间戳和数值工作，不管是刚测的还是从磁盘读回的。
 
 results, saved records
 : 结果、存下的记录
@@ -999,8 +999,8 @@ setting names
 Saves each run as a folder of plain files with a plot, and reads them back.
 : 把每次运行存成一个文件夹，里面是普通文件和一张图，并能读回来。
 
-Every run becomes a folder under `runs/`, named by time, command and target. It holds a description of the run (limits in force, bench fingerprint, what stopped it, the verdict), the readings and commands as tables, the rehearsal, and a picture of commanded and measured position with temperature. If drawing the picture fails, the rest is still saved.
-: 每次运行都成为 `runs/` 下的一个文件夹，以时间、命令和目标命名。里面有这次运行的描述（生效的限制、台架文件指纹、是什么让它停下、结论），表格形式的读数和指令，预演的数据，以及一张画着指令位置、实测位置和温度的图。即使画图失败，其余部分照样保存。
+Every run becomes a folder under `runs/`, named by time, command and target. It holds a description of the run (limits and load in force, bench fingerprint, what stopped it, the verdict), the readings and commands as tables, the rehearsal, and a picture of commanded and measured position with temperature. If drawing the picture fails, the rest is still saved.
+: 每次运行都成为 `runs/` 下的一个文件夹，以时间、命令和目标命名。里面有这次运行的描述（生效的限制和负载、台架文件指纹、是什么让它停下、结论），表格形式的读数和指令，预演的数据，以及一张画着指令位置、实测位置和温度的图。即使画图失败，其余部分照样保存。
 
 The records are also read back: to list and show past runs, to analyse a run again, and to find when this actuator last ran so the cool-down holds across separate invocations. A folder that looks like a record but cannot be read is treated as a recent run, to be safe. The `runs/` folder belongs to the user's experiments and is not kept in the repository.
 : 这些记录也会被读回来：用来列出和显示历史运行，重新分析某次运行，以及查出这个执行器上次运行的时间，让冷却时间在多次分开的调用之间也能保持。看起来像记录却读不出来的文件夹，为保险起见会被当作一次刚刚发生的运行。`runs/` 文件夹属于用户自己的实验，不放进代码仓库。
@@ -1105,3 +1105,59 @@ These files make the tool installable and name the `servobench` command. The pro
 
 Do not push, publish or create a public repository without the owner's agreement. (CLAUDE.md, 2026-11-16)
 : 没有主人的同意，不要推送、发布或创建公开仓库。（CLAUDE.md，2026-11-16）
+
+## BAM export
+
+BAM export
+: BAM 导出
+
+run folders, files
+: 运行目录
+
+BAM logs
+: BAM 日志
+
+raw JSON files for BAM, under bam_raw/
+: 给 BAM 的原始 JSON，在 bam_raw/ 下
+
+run folders, kp
+: 目录与 kp
+
+one file per run
+: 每次一个文件
+
+Turns saved runs into raw logs for BAM, the outside friction-model library.
+: 把保存的运行转成外部摩擦模型库 BAM 的原始日志。
+
+BAM (Better Actuator Models, from Rhoban) fits detailed friction models to recordings of a servo swinging a pendulum. The `export-bam` command reads finished run records and writes one BAM log per run: the arm's tip weight, arm mass and length, the supply voltage, and for every reading the time, position, speed, the commanded position and whether the motor was switched on. It only reads and writes files; no actuator is contacted.
+: BAM（Better Actuator Models，来自 Rhoban）用舵机带动摆臂的录制数据来拟合细致的摩擦模型。`export-bam` 命令读取已完成的运行记录，每次运行写一份 BAM 日志：摆臂末端配重、摆臂质量和长度、供电电压，以及每个读数的时间、位置、速度、指令位置和电机是否上电。它只读写文件，不连接任何执行器。
+
+One number, the servo firmware's position gain as its raw register value, cannot be read from a record yet, so the person running the export must give it, and every log says so. A run that did not finish, had no load, or lacks voltage readings is refused with its reason, never filled in by a guess. BAM itself is an optional extra that needs Python 3.12; the export does not need it.
+: 有一个数还不能从记录里读到：舵机固件的位置增益（寄存器原始值），所以导出的人必须自己给出，每份日志都会注明这一点。没跑完、没有负载、或者缺电压读数的运行会被拒绝并说明原因，绝不靠猜来补。BAM 本身是一个需要 Python 3.12 的可选组件，导出不需要它。
+
+Pick runs
+: 选运行
+
+a run, or a characterize record's parts
+: 一次运行，或 characterize 记录的各部分
+
+Check run
+: 查运行
+
+finished, with a load and voltage
+: 已完成，有负载和电压
+
+Build log
+: 生成日志
+
+header and one entry per reading
+: 头部，每个读数一条
+
+usable run
+: 可用运行
+
+refusal, reason
+: 拒绝及原因
+
+files, notes
+: 文件与说明

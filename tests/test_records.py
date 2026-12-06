@@ -22,7 +22,7 @@ from servobench.model import PendulumLoad
 from servobench.records import RecordError, load_run, write_run
 
 DEG = math.radians(1.0)
-LOAD = PendulumLoad(mass_kg=0.05, com_distance_m=0.1)
+LOAD = PendulumLoad(tip_mass_kg=0.05, length_m=0.1)
 BENCH = parse_bench(TEMPLATE.encode())
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 

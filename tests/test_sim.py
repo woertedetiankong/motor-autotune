@@ -23,7 +23,7 @@ from servobench.contract import (
 from servobench.limits import TEMPLATE, SimSettings, parse_bench
 from servobench.model import DEFAULT_PARAMS, PendulumLoad
 
-LOAD = PendulumLoad(mass_kg=0.05, com_distance_m=0.1)
+LOAD = PendulumLoad(tip_mass_kg=0.05, length_m=0.1)
 EXACT = SimConfig(noise=False, jitter_s=0.0, position_steps_per_turn=None)
 
 
@@ -89,7 +89,7 @@ def test_torque_limit_caps_acceleration():
 
 def test_temperature_rises_under_sustained_effort_and_falls_at_rest():
     # A heavy arm held out to the side: sustained torque against gravity.
-    heavy = PendulumLoad(mass_kg=0.5, com_distance_m=0.1)
+    heavy = PendulumLoad(tip_mass_kg=0.5, length_m=0.1)
     servo = SimServo(SimConfig(noise=False), load=heavy)
     start_degc = servo.read()[TEMPERATURE]
     servo.enable()
@@ -204,7 +204,7 @@ def test_noise_can_be_switched_off():
 
 
 def test_current_rises_and_voltage_sags_with_effort():
-    heavy = PendulumLoad(mass_kg=0.5, com_distance_m=0.1)
+    heavy = PendulumLoad(tip_mass_kg=0.5, length_m=0.1)
     servo = SimServo(SimConfig(noise=False), load=heavy)
     at_rest = servo.read()
     servo.enable()

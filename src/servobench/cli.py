@@ -42,6 +42,7 @@ from servobench.commands import (
     keep_safe_state_report,
     unexpected_error,
 )
+from servobench.commands import export_bam as export_bam_command
 from servobench.commands import runs as runs_command
 from servobench.commands.characterize import run_characterize
 from servobench.commands.check import run_check
@@ -162,6 +163,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="a run directory, or its name under runs/ (default: the latest)",
     )
     show.set_defaults(handler=_runs_show)
+
+    export_bam = commands.add_parser(
+        "export-bam",
+        help="write run records as BAM raw logs, for fitting BAM's friction models",
+        description="Write completed run records as raw logs for BAM (Better Actuator Models,"
+        " https://github.com/Rhoban/bam), one JSON file per run, ready for python -m"
+        " bam.process. A characterize record exports its experiments. Only files are read and"
+        " written; no actuator is contacted.",
+    )
+    _json_option(export_bam)
+    export_bam.add_argument(
+        "runs",
+        nargs="+",
+        metavar="RUN_DIR",
+        help="run directories to export, for example runs/20261206T101500Z-check-sim-1",
+    )
+    export_bam.add_argument(
+        "--kp",
+        type=_whole_number,
+        required=True,
+        metavar="N",
+        help="the servo firmware's position P gain during these runs, as its raw register"
+        " value (BAM's kp); no adapter records it yet, so it must be given",
+    )
+    export_bam.add_argument(
+        "--out",
+        default=export_bam_command.DEFAULT_OUT,
+        metavar="DIR",
+        help=f"where to write the logs (default: {export_bam_command.DEFAULT_OUT}); an existing"
+        " file is never overwritten",
+    )
+    export_bam.set_defaults(handler=_export_bam)
     return parser
 
 
@@ -182,6 +215,16 @@ def _count(text: str) -> int:
         raise argparse.ArgumentTypeError(f"expected a whole number, got {text!r}") from None
     if value < 1:
         raise argparse.ArgumentTypeError(f"expected 1 or more, got {value}")
+    return value
+
+
+def _whole_number(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a whole number, got {text!r}") from None
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"expected 0 or more, got {value}")
     return value
 
 
@@ -288,6 +331,10 @@ def _runs_list(args: argparse.Namespace) -> CommandResult:
 
 def _runs_show(args: argparse.Namespace) -> CommandResult:
     return runs_command.show(args.run)
+
+
+def _export_bam(args: argparse.Namespace) -> CommandResult:
+    return export_bam_command.export(args.runs, kp=args.kp, out_dir=args.out)
 
 
 def _bench_error(command: str, error: BenchFileError) -> CommandResult:
@@ -414,6 +461,8 @@ def _text(result: CommandResult) -> str:
         lines += ["", *(f"  {problem}" for problem in problems)]
     if result.command == "runs":
         lines += _runs_text(result.metrics)
+    if result.command == export_bam_command.COMMAND:
+        lines += _export_bam_text(result.metrics)
     if result.run_dir:
         lines += ["", f"record: {result.run_dir}"]
     if result.error is not None:
@@ -477,6 +526,20 @@ def _runs_text(metrics: dict) -> list[str]:
         items = (shown.get("metrics") or {}).get("items") or {}
         for name, item in items.items():
             lines.append(f"  {item['status']:<8} {name}  {item['detail']}")
+    if lines:
+        lines.insert(0, "")
+    return lines
+
+
+def _export_bam_text(metrics: dict) -> list[str]:
+    lines: list[str] = []
+    for item in metrics.get("exported", []):
+        lines.append(
+            f"  exported {item['file']}  {item['entries']} entries, {item['duration_s']:.3f} s"
+        )
+        lines += [f"           {note}" for note in item["notes"]]
+    for item in metrics.get("refused", []):
+        lines.append(f"  refused  {item['run_dir']}  {item['reason']}")
     if lines:
         lines.insert(0, "")
     return lines

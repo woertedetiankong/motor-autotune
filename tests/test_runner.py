@@ -36,7 +36,7 @@ from servobench.limits import TEMPLATE, parse_bench
 from servobench.model import DEFAULT_PARAMS, PendulumLoad
 
 DEG = math.radians(1.0)
-LOAD = PendulumLoad(mass_kg=0.05, com_distance_m=0.1)  # the template's arm
+LOAD = PendulumLoad(tip_mass_kg=0.05, length_m=0.1)  # the template's arm
 SMALL_STEP = Step(centre_rad=0.0, amplitudes_rad=(10 * DEG,), dwell_s=1.0, settle_s=0.5)
 DEVICE_CALLS = ("read", "read_faults", "enable", "command", "enter_safe_state", "write_parameter")
 

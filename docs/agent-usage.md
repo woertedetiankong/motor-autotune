@@ -28,6 +28,7 @@ Any other adapter is real hardware. A motor has no undo, and the human's hand on
 | `servobench characterize --json` | When the human wants to know how the actuator actually behaves, or wants its parameters for a simulator. Only after `check` passes, and on real hardware only with the human's go-ahead | Runs `check` with motion, then four experiments through the runner: steps of up to about 12 deg, a small stepped sine, one slow 40 deg swing, and more steps (sizes from bench.toml's limits). On real hardware this takes several minutes, mostly the cool-down between experiments |
 | `servobench runs --json` | To see recent runs, newest first | Nothing; it reads the run records |
 | `servobench runs show [RUN] --json` | To read one run's full result again (default: the newest). Its own verdict only says whether the record could be read; the run's verdict is `metrics.run.verdict` | Nothing |
+| `servobench export-bam --kp N RUN_DIR... --json` | When the human wants runs fitted with BAM (Better Actuator Models). `--kp` is the servo firmware's position P gain as its raw register value during those runs; ask the human for it, never guess it | Nothing; it reads run records and writes BAM raw logs (default under `bam_raw/`) |
 | `servobench init` | Only to create a bench file where none exists, in a scratch directory or when the human asks | Nothing. The template's limits are placeholders that suit only the simulated servo |
 
 `tune` does not exist yet.
@@ -116,6 +117,15 @@ What to read in `metrics`:
 **A poor fit or a parameter that is not identifiable is a finding to report, not a problem to fix by retrying.** Do not rerun `characterize` hoping for a better fit, do not design other experiments to make a parameter look determined, and do not change bench.toml to allow bigger moves. The data says what it says: on the simulated servo, repeated runs agree within the stated uncertainty, and a retry that happened to look better would be chance, not a better measurement. Which effect the model lacks (backlash, voltage or temperature dependence, ...) and whether to measure more is the human's decision.
 
 Two limits of the result, which you should mention when you report one: the parameters are of this model, measured with this load, supply voltage and temperature (all in `servo_model.json`'s `conditions`), and MuJoCo's integrator and dry friction differ from the model's, so the same parameters behave slightly differently there.
+
+### `export-bam`
+
+`export-bam` writes completed run records as raw logs for BAM (<https://github.com/Rhoban/bam>, Apache-2.0; M. Duclusaud et al., "Extended Friction Models for the Physics Simulation of Servo Actuators", ICRA 2025), one JSON file per run, which BAM's `python -m bam.process` then resamples. A `characterize` record exports its experiments. What is written, field by field, is in `src/servobench/export_bam.py`.
+
+- `--kp` is required. No adapter records the firmware's P register yet, so the value comes from the human, and every log says so (`kp_source`). A wrong kp makes BAM fit the wrong motor model; if the human does not know it, stop and ask rather than export.
+- A run is refused, with its reason under `metrics.refused`, when it did not complete, was run without a `[load]`, was recorded before records kept the load (2026-12-06), or has no supply-voltage readings. Verdict `pass` when every run was exported, `partial` when some were refused, `refused` (exit 2) when none could be. An existing file is never overwritten.
+- `metrics.batch_notes` warns when the logs differ in length or fields: BAM fits a batch only up to its shortest log, so fit logs of the same experiment together.
+- BAM itself needs Python 3.12. In this repository: `UV_PROJECT_ENVIRONMENT=.venv-bam uv run --python 3.12 --extra bam ...`.
 
 ## Exit codes and what to do next
 

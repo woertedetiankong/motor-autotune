@@ -112,9 +112,15 @@ class CheckSettings:
 
 @dataclass(frozen=True)
 class Load:
-    """What is attached to the actuator's output. For the bench rig, the pendulum arm."""
+    """What is attached to the actuator's output. For the bench rig, the pendulum arm.
 
-    mass_kg: float
+    Described as BAM describes its pendulum (plan step B1): a point mass at the
+    tip, at ``length_m`` from the shaft axis, on a uniform arm of ``arm_mass_kg``
+    running from the axis to the tip. Either mass may be zero, not both.
+    """
+
+    tip_mass_kg: float
+    arm_mass_kg: float
     length_m: float
 
 
@@ -182,8 +188,17 @@ CHECK_FIELDS: tuple[tuple[str, str, Dimension], ...] = (
 )
 
 LOAD_FIELDS: tuple[tuple[str, str, Dimension], ...] = (
-    ("mass", "mass_kg", Dimension.MASS),
+    ("tip_mass", "tip_mass_kg", Dimension.MASS),
+    ("arm_mass", "arm_mass_kg", Dimension.MASS),
     ("length", "length_m", Dimension.LENGTH),
+)
+# [load] mass was replaced by tip_mass and arm_mass on 2026-12-06 (plan step B1).
+# A file that still has it gets this message rather than only "unknown key".
+_LOAD_MASS_REPLACED = (
+    "[load] mass is no longer used: give tip_mass (a point mass at the end of the"
+    " arm) and arm_mass (the arm itself, taken as a uniform rod from the shaft axis"
+    " to the tip), and set length to the distance from the shaft axis to the tip."
+    ' For a light arm with a weight at its end, arm_mass may be "0 g".'
 )
 
 SIM_FIELDS: tuple[tuple[str, str, Dimension], ...] = (
@@ -253,6 +268,9 @@ def parse_bench(data: bytes, source: str = BENCH_FILENAME) -> Bench:
     check_table = _section(document, "check", problems, required=True)
     check = _read_quantities(check_table, "check", CHECK_FIELDS, problems)
     load_table = _section(document, "load", problems, required=False)
+    if load_table is not None and "mass" in load_table:
+        problems.append(_LOAD_MASS_REPLACED)
+        load_table = {key: value for key, value in load_table.items() if key != "mass"}
     load = _read_quantities(load_table, "load", LOAD_FIELDS, problems)
 
     sim_table = _section(document, "sim", problems, required=False)
@@ -271,7 +289,10 @@ def parse_bench(data: bytes, source: str = BENCH_FILENAME) -> Bench:
     if check is not None:
         _check_check(check, limits, problems)
     if load is not None:
-        _check_positive(load, "load", ("mass", "length"), problems)
+        _check_positive(load, "load", ("length",), problems)
+        _check_not_negative(load, "load", ("tip_mass", "arm_mass"), problems)
+        if load["tip_mass"] + load["arm_mass"] <= 0:
+            problems.append("[load] tip_mass and arm_mass cannot both be zero")
 
     if (
         problems
@@ -532,6 +553,14 @@ def _check_positive(
             problems.append(f"[{section}] {key} must be greater than zero")
 
 
+def _check_not_negative(
+    values: dict[str, float], section: str, keys: tuple[str, ...], problems: list[str]
+) -> None:
+    for key in keys:
+        if values[key] < 0:
+            problems.append(f"[{section}] {key} must not be negative")
+
+
 def _by_attribute(
     values: dict[str, float], fields: tuple[tuple[str, str, Dimension], ...]
 ) -> dict[str, float]:
@@ -664,10 +693,20 @@ temperature_rise_max = "3 degC"
 sample_rate_min = "100 Hz"
 
 [load]
-# What is attached to the output. For the bench rig, the pendulum arm:
-# its total mass, and the distance from the shaft axis to its centre of mass.
-# Delete this section if nothing is attached.
-mass = "50 g"
+# What is attached to the output. For the bench rig, the pendulum arm,
+# hanging straight down at position zero. It is described as BAM (Better
+# Actuator Models) describes its pendulum, so runs can be exported to it:
+# a point mass at the tip, on a uniform arm running from the shaft axis to
+# the tip. Weigh both; the arm's own mass matters (it adds a third of its
+# mass times length squared to the inertia). Delete this section if nothing
+# is attached.
+#
+# The point mass at the tip, for example a weight bolted to the end.
+tip_mass = "50 g"
+# The arm itself, taken as a uniform rod from the shaft axis to the tip.
+# The placeholder 0 g keeps the simulated servo's figures; a real arm is not 0 g.
+arm_mass = "0 g"
+# From the shaft axis to the tip mass.
 length = "100 mm"
 
 [sim]

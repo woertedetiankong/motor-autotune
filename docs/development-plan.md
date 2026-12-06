@@ -29,7 +29,7 @@ Steps 1 to 8 need no hardware. Step 9 needs a document from the owner. Steps 10 
 - [x] 6. Analysis: step response and frequency response
 - [x] 7. Command line and `check`, on the simulated servo
 - [x] 8. Model fit, `characterize` and simulator export, on the simulated servo
-- [ ] B1. `export-bam` and the load fields BAM needs, on the simulated servo (no hardware; see "Steps for BAM" below)
+- [x] B1. `export-bam` and the load fields BAM needs, on the simulated servo (no hardware; see "Steps for BAM" below)
 - [ ] B2. BAM fit loop, `characterize --fit bam-mN`, on simulated data (no hardware)
 - [ ] 9. Feetech protocol layer (needs the register table)
 - [ ] 10. HD1910 adapter, read-only, on the bench (needs hardware and the owner)
@@ -489,6 +489,10 @@ Design choices in the servo stage that this depends on: the narrow adapter contr
 ## Notes for the next session
 
 Add dated, one-line notes here when a step leaves something the next session must know.
+
+- 2026-12-06: Step B1 done. Owner's decisions: `[load]` is now BAM's pendulum (`tip_mass`, `arm_mass`, `length` to the tip; the old `mass` key is refused with a message), and `servobench.model` uses the same inertia `(tip + arm/3) L^2` and gravity moment `(tip + arm/2) g L`; the template keeps 50 g at 100 mm with `arm_mass = "0 g"`, so every simulated figure noted above is unchanged. `kp` for `export-bam` is given by the user (`--kp`) until an adapter records the firmware P register (steps 9 and 10); make the HD1910 adapter read and record it in run.json, and let `export-bam` take it from there. Run records now keep `bench.load`; older records are refused by `export-bam`.
+- 2026-12-06: The `bam` extra applies only on Python 3.12 (BAM's pin). The core suite runs on 3.14 with `tests/test_bam_compat.py` skipped; with BAM: `UV_PROJECT_ENVIRONMENT=.venv-bam uv run --python 3.12 --extra bam pytest` (654 passed on 2026-12-06). BAM's gravity term (`Pendulum.compute_bias`) is the gravity torque itself, with servobench's sign, and position zero is hanging down in both, so positions are exported unconverted.
+- 2026-12-06: For B2: BAM's `make_batch` cuts a batch to its shortest log, and `characterize`'s experiments last 2.5 s to 12.5 s, so fit BAM on several runs of one spec (or one length), not on a `characterize` set as it is. Replaying servobench's simulated runs through BAM's STS3215 model gave 0.16 to 0.6 deg mean error; that compares two different models and means nothing about either.
 
 - 2026-12-06: Direction change agreed by the owner (relayed from a research session in another window, facts re-checked here against BAM commit `279c482`): build on BAM for the friction model and fit; servobench owns safe acquisition and trustworthy data. See `docs/PRD.md` section 14 and the proposed steps B1 to B3. The owner then placed B1 and B2 before step 9; the other open questions are in PRD section 12. Two corrections to the relayed findings are recorded in PRD section 14: public HD1910 BAM parameters already exist (Luwu, JoyandAI), and BAM's `brutal` trajectory no longer exists.
 

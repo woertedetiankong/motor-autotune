@@ -739,7 +739,11 @@ class _Check:
             "zero_tolerance_rad": tolerance_rad,
             "load": None
             if load is None
-            else {"mass_kg": load.mass_kg, "length_m": load.length_m},
+            else {
+                "tip_mass_kg": load.tip_mass_kg,
+                "arm_mass_kg": load.arm_mass_kg,
+                "length_m": load.length_m,
+            },
         }
         if load is None:
             return Item(

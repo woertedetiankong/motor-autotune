@@ -477,7 +477,7 @@ class _Characterize:
             exit_code=ExitCode.USAGE,
             needs_human=True,
             next="Tell the owner: characterize needs the pendulum arm fitted and described in"
-            " bench.toml's [load] (mass and length to its centre of mass). The bench file is"
+            " bench.toml's [load] (tip_mass, arm_mass and length). The bench file is"
             " theirs to change.",
             metrics={"problems": [f"{self.bench.source}: no [load] section"]},
         )
@@ -875,12 +875,9 @@ class _Characterize:
             "supply_voltage_v": span(VOLTAGE),
             "temperature_degc": span(TEMPERATURE),
             "load": {
-                "mass_kg": load.mass_kg,
-                "com_distance_m": load.com_distance_m,
-                "inertia_kg_m2": load.inertia_kg_m2,
-                "gravity_torque_max_n_m": load.gravity_torque_max_n_m,
-                "assumed": "a point mass at com_distance_m, hanging straight down at position"
-                " zero",
+                **load.to_dict(),
+                "assumed": "a point mass at the tip of a uniform arm, hanging straight down"
+                " at position zero",
             },
             "tool_version": __version__,
             "bench_source": self.bench.source,

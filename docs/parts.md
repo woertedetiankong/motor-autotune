@@ -65,6 +65,7 @@ Characterize <-> Safe experiments: experiments, results
 Health check <-> Results: run, record
 Characterize <-> Results: runs, fit
 Past runs <-> Results: saved records
+Command line <-> BAM export: run folders, files
 ```
 
 ## Command line
@@ -88,6 +89,7 @@ Run command <-> Bench file: bench.toml, limits
 Run command <-> Health check: bench, result
 Run command <-> Characterize: bench, result
 Run command <-> Past runs: run name, result
+Run command <-> BAM export: run folders, files
 Run command -> Write result: command result `CommandResult`
 Write result -> Engineer or agent: verdict, exit code
 ```
@@ -181,7 +183,7 @@ Icon: card
 Sensitive: these are the limits that every experiment is held to; the file belongs to the owner.
 Rule: Do not edit `bench.toml` or loosen a limit check to make something pass. (CLAUDE.md, 2026-11-16)
 Rule: Every quantity carries an explicit unit. A bare number is an error. (CLAUDE.md, 2026-11-16)
-Explain: `bench.toml` is a small file the owner writes: which actuator and how to reach it, the limits (travel, speed, current, temperature, voltage, longest experiment, cool-down), and the load attached. Every value in it is written with a unit, such as "45 deg", and is converted once, here, to standard units; a number without a unit is refused. The whole file is checked and every problem is reported together; an unknown key is an error, so a typo in a limit cannot be silently ignored.
+Explain: `bench.toml` is a small file the owner writes: which actuator and how to reach it, the limits (travel, speed, current, temperature, voltage, longest experiment, cool-down), and the load attached (the weight at the tip, the arm's own mass, and its length). Every value in it is written with a unit, such as "45 deg", and is converted once, here, to standard units; a number without a unit is refused. The whole file is checked and every problem is reported together; an unknown key is an error, so a typo in a limit cannot be silently ignored.
 Explain: The tool reads this file and never writes it. The one exception is `servobench init`, which creates a commented template and refuses to overwrite an existing file. Each load also takes a fingerprint of the file's exact bytes, stored in every run record, so a change to the limits is visible afterwards. It does not prevent a change: real enforcement is the servo's own protections and the power supply's current limit.
 - `src/servobench/limits.py`
 - `src/servobench/units.py`
@@ -347,7 +349,7 @@ Take reading -> Bus transaction: noisy sample
 The equations of a position servo swinging a pendulum arm.
 Icon: grid
 Explain: This is the mathematics shared by the simulated servo and the model fit. The servo pushes toward its commanded position with a gain, is damped, has a torque limit, friction, and a short delay before it acts on a command; gravity pulls on the arm. The servo's own numbers are the unknowns that the fit estimates; the arm's mass and length come from the bench file.
-Explain: It assumes the arm hangs straight down at position zero and is a point mass, so a bench rig mounted differently needs a decision before real use. It advances in fixed small time steps and can answer for any time in between.
+Explain: It assumes the arm hangs straight down at position zero, and describes it as BAM does: a weight at the tip of a uniform arm, so the same bench file serves both. A bench rig mounted differently needs a decision before real use. It advances in fixed small time steps and can answer for any time in between.
 - `src/servobench/model.py`
 
 ```flow
@@ -368,7 +370,7 @@ Parameters -> Equations of motion: gains, friction, arm
 
 Turns a recorded run into numbers, a fitted model and files on disk.
 Icon: database
-Explain: Once a run is recorded, this group measures it and keeps it. It measures step and frequency response, fits the servo model to several runs, writes the fitted model in a form a simulator can load, and saves every run as a folder of plain files with a plot. None of it needs an actuator: it works from recorded timestamps and values, live or loaded back from disk.
+Explain: Once a run is recorded, this group measures it and keeps it. It measures step and frequency response, fits the servo model to several runs, writes the fitted model in a form a simulator can load, saves every run as a folder of plain files with a plot, and turns saved runs into logs that BAM, an outside library of friction models, can fit. None of it needs an actuator: it works from recorded timestamps and values, live or loaded back from disk.
 
 ```flow
 Run folder | plain files under runs/ | database | external
@@ -378,6 +380,10 @@ Model fit <-> Actuators: model replay
 Commands <-> Simulator export: estimates, model files
 Commands <-> Run records: results, saved records
 Run records <-> Run folder: record files
+BAM logs | raw JSON files for BAM, under bam_raw/ | database | external
+Commands <-> BAM export: run folders, kp
+BAM export <-> Run records: saved records
+BAM export -> BAM logs: one file per run
 ```
 
 ## Response analysis
@@ -453,7 +459,7 @@ MuJoCo mapping -> MuJoCo fragment: setting names
 
 Saves each run as a folder of plain files with a plot, and reads them back.
 Icon: database
-Explain: Every run becomes a folder under `runs/`, named by time, command and target. It holds a description of the run (limits in force, bench fingerprint, what stopped it, the verdict), the readings and commands as tables, the rehearsal, and a picture of commanded and measured position with temperature. If drawing the picture fails, the rest is still saved.
+Explain: Every run becomes a folder under `runs/`, named by time, command and target. It holds a description of the run (limits and load in force, bench fingerprint, what stopped it, the verdict), the readings and commands as tables, the rehearsal, and a picture of commanded and measured position with temperature. If drawing the picture fails, the rest is still saved.
 Explain: The records are also read back: to list and show past runs, to analyse a run again, and to find when this actuator last ran so the cool-down holds across separate invocations. A folder that looks like a record but cannot be read is treated as a recent run, to be safe. The `runs/` folder belongs to the user's experiments and is not kept in the repository.
 - `src/servobench/records.py`
 - `src/servobench/plots.py`
@@ -470,8 +476,32 @@ Write record -> Run folder: run.json, tables
 Draw plot -> Run folder: plot.png
 Run folder -> Load and list: saved files
 Load and list -> Commands: records, summaries
+Load and list -> BAM export: saved records
 Run folder -> Cool-down lookup: earlier records
 Cool-down lookup -> Commands: last run's end
+```
+
+## BAM export
+
+Turns saved runs into raw logs for BAM, the outside friction-model library.
+Icon: mail
+Explain: BAM (Better Actuator Models, from Rhoban) fits detailed friction models to recordings of a servo swinging a pendulum. The `export-bam` command reads finished run records and writes one BAM log per run: the arm's tip weight, arm mass and length, the supply voltage, and for every reading the time, position, speed, the commanded position and whether the motor was switched on. It only reads and writes files; no actuator is contacted.
+Explain: One number, the servo firmware's position gain as its raw register value, cannot be read from a record yet, so the person running the export must give it, and every log says so. A run that did not finish, had no load, or lacks voltage readings is refused with its reason, never filled in by a guess. BAM itself is an optional extra that needs Python 3.12; the export does not need it.
+- `src/servobench/export_bam.py`
+- `src/servobench/commands/export_bam.py`
+
+```flow
+BAM logs | raw JSON files for BAM, under bam_raw/ | database | external
+Pick runs | a run, or a characterize record's parts
+Check run | finished, with a load and voltage
+Build log | header and one entry per reading
+Commands -> Pick runs: run folders, kp
+Pick runs <-> Run records: saved records
+Pick runs -> Check run: one record
+Check run -> Build log: usable run `bam_log`
+Check run -> Commands: refusal, reason
+Build log -> BAM logs: one file per run `write_log`
+Build log -> Commands: files, notes
 ```
 
 # Project support

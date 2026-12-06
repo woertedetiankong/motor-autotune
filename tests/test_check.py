@@ -24,7 +24,7 @@ from servobench.limits import TEMPLATE, parse_bench
 from servobench.model import PendulumLoad
 
 DEG = math.radians(1.0)
-LOAD = PendulumLoad(mass_kg=0.05, com_distance_m=0.1)
+LOAD = PendulumLoad(tip_mass_kg=0.05, length_m=0.1)
 DEVICE_CALLS = ("read", "read_faults", "enable", "command", "enter_safe_state", "write_parameter")
 
 

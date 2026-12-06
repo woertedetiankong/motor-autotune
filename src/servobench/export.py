@@ -244,7 +244,8 @@ def mujoco_fragment(
         f" {conditions.get('device_id')}, firmware {conditions.get('firmware')})"
         + (", SIMULATED" if conditions.get("simulated") else "")
         + ".",
-        f"Measured with a load of {load.get('mass_kg')} kg at {load.get('com_distance_m')} m;"
+        f"Measured with a load of {load.get('mass_kg')} kg, its centre of mass at"
+        f" {load.get('com_distance_m')} m;"
         " model that load in your bodies, not here. Supply"
         f" {_range(conditions.get('supply_voltage_v'), 'V')}, temperature"
         f" {_range(conditions.get('temperature_degc'), 'degC')}.",

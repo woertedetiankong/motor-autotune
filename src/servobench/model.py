@@ -6,10 +6,11 @@ A position servo driving a pendulum load, about the output shaft:
     dtheta/dt = v
 
     J     = inertia_kg_m2 (the servo's own, reflected to the output)
-            + mass_kg * com_distance_m**2 (the load, taken as a point mass)
+            + (tip_mass_kg + arm_mass_kg / 3) * length_m**2 (the load: a point
+              mass at the tip of a uniform arm, as BAM's pendulum)
     tau_m = clamp(kp * (r(t - delay) - theta) - kd * v, -torque_max, +torque_max)
             when torque is on, 0 when it is off
-    tau_g = -mass_kg * g * com_distance_m * sin(theta)
+    tau_g = -(tip_mass_kg + arm_mass_kg / 2) * g * length_m * sin(theta)
     tau_c * sign(v) is Coulomb friction; at v = 0 it holds anything up to tau_c
             (stiction), so the shaft can stop and stay stopped.
 
@@ -25,7 +26,7 @@ fit estimates. The load (``PendulumLoad``) comes from the bench file.
 Integration. A fixed grid of ``dt_s``, default 0.5 ms (2 kHz): ten times the
 simulated servo's default bus rate, eight steps inside the default command
 delay, and about 1/470 of the natural period of the default servo with the
-template's 50 g, 100 mm arm (natural frequency about 27 rad/s). Each step is
+template's 50 g tip mass at 100 mm (natural frequency about 27 rad/s). Each step is
 the trapezoidal rule (Crank-Nicolson) for the linear part, solved implicitly:
 with v the new velocity and w = (v_old + v) / 2 the step's mean velocity, the
 controller acts on the mid position theta + dt * w / 2 and on w, viscous
@@ -48,7 +49,8 @@ the integration blowing up; but for very stiff parameters (kd / J or
 sqrt(kp / J) far above 1 / dt) the trapezoidal rule does not damp the fast
 mode, and the velocity rings from step to step while the position stays
 bounded. The explicit gravity term only needs dt_s below about
-2 / sqrt(g / com_distance_m), 0.2 s for a 100 mm arm, and conserves the free
+2 / sqrt(g / L), with L the load's equivalent length (inertia over gravity
+moment, length_m for a tip mass alone), 0.2 s for a 100 mm arm, and conserves the free
 pendulum's energy. Coulomb friction is treated as a set-valued force, which
 gives true sticking at rest instead of the chatter an explicit sign(v)
 produces. The command delay is not rounded to the grid: a step during which the
@@ -125,34 +127,64 @@ DEFAULT_PARAMS = ServoParams(
 class PendulumLoad:
     """What is attached to the output: an arm hanging straight down at position zero.
 
-    The arm is taken as a point mass at its centre of mass, so its inertia about
-    the shaft is ``mass_kg * com_distance_m**2``. A real arm has a little more.
+    The same pendulum as BAM's (``bam.testbench.Pendulum``): a point mass
+    ``tip_mass_kg`` at ``length_m`` from the shaft axis, on a uniform arm of
+    ``arm_mass_kg`` from the axis to the tip. About the shaft its inertia is
+    ``(tip_mass_kg + arm_mass_kg / 3) * length_m**2`` and its largest gravity
+    torque, with the arm horizontal, ``(tip_mass_kg + arm_mass_kg / 2) * g * length_m``.
     """
 
-    mass_kg: float = 0.0
-    com_distance_m: float = 0.0
+    tip_mass_kg: float = 0.0
+    arm_mass_kg: float = 0.0
+    length_m: float = 0.0
 
     def __post_init__(self) -> None:
-        for name in ("mass_kg", "com_distance_m"):
+        for name in ("tip_mass_kg", "arm_mass_kg", "length_m"):
             value = getattr(self, name)
             if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be a finite number of zero or more")
 
     @property
+    def mass_kg(self) -> float:
+        """The whole load's mass."""
+        return self.tip_mass_kg + self.arm_mass_kg
+
+    @property
+    def com_distance_m(self) -> float:
+        """From the shaft axis to the load's centre of mass; 0 with no mass."""
+        if self.mass_kg == 0:
+            return 0.0
+        return (self.tip_mass_kg + self.arm_mass_kg / 2) * self.length_m / self.mass_kg
+
+    @property
     def inertia_kg_m2(self) -> float:
-        return self.mass_kg * self.com_distance_m**2
+        return (self.tip_mass_kg + self.arm_mass_kg / 3) * self.length_m**2
 
     @property
     def gravity_torque_max_n_m(self) -> float:
         """The gravity torque with the arm horizontal."""
-        return self.mass_kg * GRAVITY_M_S2 * self.com_distance_m
+        return (self.tip_mass_kg + self.arm_mass_kg / 2) * GRAVITY_M_S2 * self.length_m
+
+    def to_dict(self) -> dict[str, float]:
+        """The load as a record keeps it: the three quantities and what follows from them."""
+        return {
+            "tip_mass_kg": self.tip_mass_kg,
+            "arm_mass_kg": self.arm_mass_kg,
+            "length_m": self.length_m,
+            "mass_kg": self.mass_kg,
+            "com_distance_m": self.com_distance_m,
+            "inertia_kg_m2": self.inertia_kg_m2,
+            "gravity_torque_max_n_m": self.gravity_torque_max_n_m,
+        }
 
     @classmethod
     def from_bench(cls, load: Load | None) -> PendulumLoad:
         """The load section of the bench file; no section means nothing attached."""
         if load is None:
             return cls()
-        return cls(mass_kg=load.mass_kg, com_distance_m=load.length_m)
+        return cls(
+            tip_mass_kg=load.tip_mass_kg, arm_mass_kg=load.arm_mass_kg, length_m=load.length_m
+        )
 
 
 NO_LOAD = PendulumLoad()

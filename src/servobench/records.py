@@ -6,7 +6,9 @@ A run directory is named ``<UTC date and time>-<command>-<target>``, for example
 ``run.json``
     The run description, as indented JSON: format version, tool version,
     command, when it was written (UTC), the bench file's path and fingerprint,
-    the limits and runner settings in force, the adapter's description, the
+    the limits, runner settings and load (``bench.load``, None without a
+    ``[load]``; records written before 2026-12-06 have no such key) in force,
+    the adapter's description, the
     experiment spec, the model parameters used for the rehearsal, the outcome
     and its one-line summary, the reason the run stopped (if it did), the
     safe-state report, the verdict and metrics, the faults before and after,
@@ -100,6 +102,7 @@ from servobench.experiments.runner import (
 )
 from servobench.experiments.spec import ExperimentSpec, Segment, spec_from_dict
 from servobench.limits import Bench
+from servobench.model import PendulumLoad
 from servobench.plots import plot_run
 from servobench.units import Dimension
 
@@ -320,6 +323,7 @@ def write_run(
             "fingerprint": result.bench_fingerprint,
             "limits": _plain(result.limits),
             "runner": _plain(result.runner),
+            "load": None if result.load is None else result.load.to_dict(),
         },
         "description": _plain(result.description),
         "spec": result.spec.to_dict(),
@@ -390,6 +394,7 @@ def write_readonly_run(
             "fingerprint": bench.fingerprint,
             "limits": _plain(bench.limits),
             "runner": _plain(bench.runner),
+            "load": None if bench.load is None else PendulumLoad.from_bench(bench.load).to_dict(),
         },
         "description": _plain(description),
         "spec": None,
@@ -472,6 +477,7 @@ def write_command_record(
             "fingerprint": bench.fingerprint,
             "limits": _plain(bench.limits),
             "runner": _plain(bench.runner),
+            "load": None if bench.load is None else PendulumLoad.from_bench(bench.load).to_dict(),
         },
         "description": _plain(description),
         "spec": None,

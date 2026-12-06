@@ -15,3 +15,5 @@ htmlcov/
 
 # Run records belong to the user's experiments, not to this repository
 runs/
+.venv-bam/
+bam_raw/

@@ -13,6 +13,15 @@ dependencies = [
     "scipy>=1.11",
 ]
 
+[project.optional-dependencies]
+# BAM (Better Actuator Models, Apache-2.0), core package only, for checking
+# export-bam against BAM and (plan step B2) fitting its friction models.
+# BAM 1.0.3 requires Python 3.12, so the extra applies only there; the core
+# tool works without it. Agreed with the owner 2026-12-06 (plan rule 10).
+bam = [
+    "better-actuator-models>=1.0.3,<2; python_version == '3.12'",
+]
+
 [project.scripts]
 servobench = "servobench.cli:main"
 
@@ -31,6 +40,7 @@ testpaths = ["tests"]
 addopts = ["--strict-markers"]
 markers = [
     "motion: the test enables, moves or writes to the actuator (deselect with -m 'not motion')",
+    "bam: the test needs BAM installed (the bam extra, Python 3.12); skipped without it",
 ]
 
 [tool.ruff]

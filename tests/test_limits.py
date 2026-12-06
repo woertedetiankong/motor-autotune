@@ -67,7 +67,9 @@ def test_template_loads_with_si_values():
         temperature_rise_max_degc=3.0,
         sample_rate_min_hz=100.0,
     )
-    assert bench.load == Load(mass_kg=pytest.approx(0.05), length_m=pytest.approx(0.1))
+    assert bench.load == Load(
+        tip_mass_kg=pytest.approx(0.05), arm_mass_kg=0.0, length_m=pytest.approx(0.1)
+    )
     assert bench.sim == SimSettings()
     assert bench.fingerprint == "sha256:" + hashlib.sha256(TEMPLATE.encode()).hexdigest()
 
@@ -182,7 +184,10 @@ def test_unknown_section_rejected():
         ("current_max", 'current_max = "-1 A"', "current_max must be greater than zero"),
         ("experiment_max", 'experiment_max = "0 s"', "experiment_max must be greater than zero"),
         ("cooldown", 'cooldown = "-1 s"', "cooldown must not be negative"),
-        ("mass", 'mass = "0 g"', "[load] mass must be greater than zero"),
+        ("length", 'length = "0 mm"', "[load] length must be greater than zero"),
+        ("arm_mass", 'arm_mass = "-1 g"', "[load] arm_mass must not be negative"),
+        ("tip_mass", 'tip_mass = "-1 g"', "[load] tip_mass must not be negative"),
+        ("tip_mass", 'tip_mass = "0 g"', "[load] tip_mass and arm_mass cannot both be zero"),
         (
             "start_temperature_max",
             'start_temperature_max = "60 degC"',
@@ -370,3 +375,18 @@ def test_sim_settings_refused_for_a_real_adapter():
     assert parse_bench(real.encode()).sim == SimSettings()  # an empty [sim] is fine
     text = edit(with_sim('faults = ["runaway"]'), "adapter", 'adapter = "hd1910"')
     assert "[sim] settings apply only to the simulated servo" in problems_for(text)
+
+
+def test_load_arm_mass_alone_is_accepted():
+    text = edit(edit(TEMPLATE, "tip_mass", 'tip_mass = "0 g"'), "arm_mass", 'arm_mass = "30 g"')
+    bench = parse_bench(text.encode())
+    assert bench.load == Load(tip_mass_kg=0.0, arm_mass_kg=pytest.approx(0.03), length_m=0.1)
+
+
+def test_load_old_mass_key_explains_the_change():
+    # A bench file written before 2026-12-06 has [load] mass, not tip_mass and arm_mass.
+    text = edit(edit(TEMPLATE, "tip_mass", 'mass = "50 g"'), "arm_mass", "")
+    message = problems_for(text)
+    assert "[load] mass is no longer used: give tip_mass" in message
+    assert "unknown key 'mass'" not in message
+    assert "[load] tip_mass is missing" in message

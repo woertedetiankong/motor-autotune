@@ -7,6 +7,19 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "better-actuator-models"
+version = "1.0.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/33/f2/0cfafc514bc74e2f17e5a97211e6b68de11809a6fd7dcc80ccdc72dfb5bd/better_actuator_models-1.0.3.tar.gz", hash = "sha256:650d158cbdb4a5f03c54a7c81901092f713e28f6f34f08d420c3846b1fe5164e", size = 88249, upload-time = "2026-10-28T17:31:50.63Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c4/64/f977a947ae65bed5691fa686e85a096c2274a81a7f15ec678a0210f90241/better_actuator_models-1.0.3-py3-none-any.whl", hash = "sha256:a07edb53ce7f8901e707ef26cac70b355d3dfe3c46f8583f61b64e7edb287eb0", size = 118672, upload-time = "2026-10-28T17:31:49.262Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -983,6 +996,11 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 
+[package.optional-dependencies]
+bam = [
+    { name = "better-actuator-models", marker = "python_full_version == '3.12.*'" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
@@ -991,11 +1009,13 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "better-actuator-models", marker = "python_full_version == '3.12.*' and extra == 'bam'", specifier = ">=1.0.3,<2" },
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pyserial", specifier = ">=3.5" },
     { name = "scipy", specifier = ">=1.11" },
 ]
+provides-extras = ["bam"]
 
 [package.metadata.requires-dev]
 dev = [

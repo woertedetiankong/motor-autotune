@@ -308,6 +308,8 @@ class RunResult:
     stop_time_max_s: float | None = None
     # The longest any one call to the target adapter took during this run.
     call_time_longest_s: float | None = None
+    # The bench file's load in force, which the rehearsal simulated; None if it has none.
+    load: PendulumLoad | None = None
 
     @property
     def safe_state_confirmed(self) -> bool:
@@ -924,6 +926,7 @@ class _Run:
             spec=self.spec,
             bench_fingerprint=self.bench.fingerprint,
             bench_source=self.bench.source,
+            load=None if self.bench.load is None else PendulumLoad.from_bench(self.bench.load),
             limits=self.limits,
             runner=self.settings,
             description=self.description,

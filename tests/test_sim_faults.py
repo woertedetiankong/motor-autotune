@@ -16,7 +16,7 @@ from servobench.contract import (
 from servobench.limits import SIM_FAULTS, TEMPLATE, BenchFileError, parse_bench
 from servobench.model import PendulumLoad
 
-LOAD = PendulumLoad(mass_kg=0.05, com_distance_m=0.1)
+LOAD = PendulumLoad(tip_mass_kg=0.05, length_m=0.1)
 
 
 def servo_with(*faults, **settings):
