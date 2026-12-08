@@ -10,7 +10,7 @@ This is the working document for the Claude Code session that builds the tool. I
 4. When a step is finished: tick it in the progress list, add a dated line under "Notes for the next session" if there is something the next session must know, commit, and report to the owner.
 5. Do not start the next step in the same breath if the step you finished needs the owner's input or review. Otherwise continue.
 
-Steps 1 to 8 need no hardware. Step 9 needs a document from the owner. Steps 10 to 14 need hardware on the bench and the owner present.
+Steps 1 to 8, B1, B2 and R1 need no hardware. Step 9 needs a document from the owner. Steps 10 to 14 need hardware on the bench and the owner present.
 
 ### What to report at the end of each step
 
@@ -32,6 +32,7 @@ Steps 1 to 8 need no hardware. Step 9 needs a document from the owner. Steps 10 
 - [x] B1. `export-bam` and the load fields BAM needs, on the simulated servo (no hardware; see "Steps for BAM" below)
 - [x] B2. BAM fit, `servobench fit-bam`, on simulated data (no hardware)
 - [x] 9. Feetech protocol layer (provisional HLS register table, rule 8)
+- [ ] R1. `servobench replay`: a saved model scored on another run, on the simulated servo (no hardware; added 2026-12-07 for step 12's comparison across loads)
 - [ ] 10. HD1910 adapter, read-only, on the bench (needs hardware and the owner)
 - [ ] 11. First motion and conformance on the bench
 - [ ] 12. `characterize` on the real servo: the first public result
@@ -320,6 +321,24 @@ Passing this step proves the machinery, not the model. Whether the model describ
 
 **Stop and ask.** If the documents do not settle a register's meaning, size or scaling. Do not fill the gap from another Feetech model, except Feetech's HLS table as rule 8 allows.
 
+### Step R1. `servobench replay`: a saved model scored on another run
+
+Added 2026-12-07 with the owner, for step 12's comparison across loads. It needs no hardware and can be done while step 10 waits for the owner.
+
+**Goal.** Score a `servo_model.json` from one `characterize` run on the held-out experiment of another run, under that run's own load, so the model can be tested on a condition it was not fitted on.
+
+**Build.**
+- A command `servobench replay MODEL_FILE RECORD_DIR`: read the fitted parameters from `MODEL_FILE` and the held-out experiment, load and conditions from the record; replay through `analysis.fit.replay`; report the RMS and mean absolute position error with units, the overlay plot, and both sets of conditions (load, supply voltage and temperature ranges, device, firmware) side by side. It never contacts an actuator and never writes under `runs/`.
+- A parameter the file holds only as a combination (kd + viscous) is replayed as that combination, which gives the same dynamics while the torque is inside its limit. If the replay needs a value the file does not hold (for example, the predicted torque passes the lower bound given for a torque limit that is not identifiable), the command refuses and says which value and why. It never fills one in.
+- Verdict `pass` when the replay ran and the error is reported; no tolerance is applied (`docs/PRD.md` section 14, item 5).
+
+**Done when.**
+- On the simulated servo, a model fitted at one load and replayed on a run at another load with the same hidden parameters gives an error near the noise floor; with a hidden parameter changed between the two runs (for example, Coulomb friction), the error is clearly larger and is reported as measured.
+- A model file with a missing value that the replay needs is refused with the reason; a model file holding only kd + viscous replays.
+- Tests cover the units of every reported value and that nothing is written under `runs/`.
+
+**Stop and ask.** If scoring across loads needs a parameter that the model does not have, such as one that depends on the load. That is a change to the model and needs the owner.
+
 ### Step 10. HD1910 adapter, read-only, on the bench
 
 **Needs from the owner first.** One spare servo, the URT2 adapter, power, and the bench rows of `docs/targets.md` filled in. The owner is present and has given the go-ahead for this session.
@@ -368,11 +387,16 @@ Passing this step proves the machinery, not the model. Whether the model describ
 - Compare default and fitted models on the held-out experiment.
 - Look at where the fitted model still disagrees with the servo, and write down what the model is missing. Backlash, voltage dependence and temperature dependence are likely candidates, but report what the data shows.
 - Amended 2026-12-06 (owner's agreement, `docs/PRD.md` section 14): on the same held-out data, also compare (a) servobench's own fitted model, (b) BAM fits from step B2 on data from step B3, and (c) the public HD1910 fits: LuwuDynamics' `1910_m6.json` through BAM's `STS3215Actuator` with firmware P 5 (what the Microduck training uses today), and, if the owner agrees, JoyandAI's M1 to M6. The sets were measured under different supplies, controllers and gains (the Microduck audit says JoyandAI's "cannot just swap JSON"), so each is replayed under its own published conditions, and each set's conditions are stated next to its error. The result is an independent check of the public fits with the conditions recorded, not "the first HD1910 identification". Parameter files from other projects are loaded for the comparison only after their licence is checked, and are not stored in this repository without the owner's agreement.
+- Amended 2026-12-07 (owner's agreement, `docs/PRD.md` section 14, item 5): run `characterize` a second time at a second load, one of step B3's loads, agreed with the owner. Its inertia and gravity moment should differ clearly from the first load's (about twice), and it must stay inside the bench limits.
+- servobench's own model is compared across loads only. Its gain is in N·m/rad and the HD1910 register's scaling is unknown (`docs/targets.md`), so it is not compared across kp.
+  (a) The servo's own parameters fitted at each load (inertia, viscous and Coulomb friction, torque limit, delay) are listed side by side with their uncertainties. They describe the servo, not the load, so a difference larger than the uncertainties is a finding.
+  (b) The model fitted at each load is scored with `servobench replay` (step R1) on the held-out experiment of the other load.
 
 **Done when.**
 - The run completes without a safety abort and produces the overlay plot, the fitted parameters with their identifiability, and the export files.
 - The held-out error of the default and fitted models is reported as measured. If the fitted model is not clearly better, that is the finding: report it and investigate the cause. Do not adjust the comparison until it looks good.
 - The held-out error of each parameter set in the comparison above is reported the same way, with the conditions each was measured under. Each set is run as published; none is adjusted to look better or worse.
+- One table of held-out errors: a row per parameter set (servobench's model, each BAM model, each public fit) and columns for within one condition, across kp and across load. Each cell states the conditions behind it; a cell that does not apply is left empty with the reason (for example, servobench's model across kp). No tolerance is applied to these errors; the owner may set one once this data is in.
 - `docs/targets.md` records the measured parameters and their conditions.
 
 **Stop and ask.** Before improving the model. Which effects are worth modelling is a decision to make with the owner, with the data in front of you.
@@ -474,11 +498,13 @@ The direction was agreed by the owner on 2026-12-06 (`docs/PRD.md` section 14). 
 **Build and run, with the owner.**
 - BAM's trajectories as servobench experiment specs, rehearsed and checked against the bench limits like any other. Travel and torque-off phases are agreed with the owner first: BAM's own set swings to about ±90° and drops the arm with torque off, and neither is assumed.
 - Several P gains, each a volatile write restored after the run. The values are agreed with the owner from step 9's register table, not copied from BAM's STS3215 set.
-- Several loads, each recorded in the run.
+- Several loads, each recorded in the run. Added 2026-12-07 with the owner: at least two loads, and every load is run at every P gain in the set, so that each load and each gain can be held out on its own.
+- `fit-bam --holdout-log PATH` (repeatable): hold out exactly these logs instead of choosing by kp. `fit.json` records the held-out logs and the rule used, as it does now. This part needs no hardware and can be built and tested on simulated logs before the bench session.
 
 **Done when.**
 - The set completes with no safety abort, each run's record complete, and `export-bam` turns the set into logs that pass `Logs.make_batch`.
 - Every gain written was restored, shown by a read-back after the set.
+- For each BAM model fitted, three held-out errors are reported, each with the conditions of its training logs and of its held-out logs: (1) within one condition: one log held out whose load and kp both also appear in training; (2) across kp: every log of the highest kp held out (fit-bam's default); (3) across load: every log of one load held out. The three splits are written into the step's notes before any fit is run and are not changed after the errors are seen. The errors are reported as measured; no tolerance is applied.
 
 **Stop and ask.** If a trajectory the owner agreed to is refused by rehearsal or the limits: report it, do not loosen anything.
 
@@ -499,6 +525,8 @@ Design choices in the servo stage that this depends on: the narrow adapter contr
 ## Notes for the next session
 
 Add dated, one-line notes here when a step leaves something the next session must know.
+
+- 2026-12-07: Owner's decisions: models are also scored across conditions (PRD section 14, item 5). Step R1 (`servobench replay`) is added before step 10 and needs no hardware; B3 runs every load at every kp and gains `fit-bam --holdout-log`; step 12 adds a second load and one table of errors within one condition, across kp and across load. No tolerance on these errors until the owner sets one from real data. `fit-bam` already scores across kp by default (it holds out the highest kp).
 
 - 2026-12-06: Step 9 done, on the provisional HLS table (rule 8). Sources, with commits, are in `docs/targets.md` section 1. `adapters/feetech.py` encodes PING, READ, WRITE, REG WRITE, ACTION, SYNC READ and SYNC WRITE only (never RESET, calibration, restore, backup or restart) and is tested against every worked example in Feetech's protocol page. `adapters/hd1910.py` is the map in `docs/targets.md` section 1.2 (a test checks the two agree); signed values are sign and magnitude (BIT15, or BIT10 for load), as Feetech's `HLSCL.cpp` decodes them. Every write is refused for now: EEPROM registers and opening the lock flag need a `PersistentWriteConfirmation`, and no register is confirmed on the HD1910. Feetech's model page (feetechrc.com/510257) gives mode 0 as the default and lists modes 0 to 2; the reported mode 4 is a third-party lead, settled by step 10's readback. That the reply's status byte uses register 65's bits is an assumption: `status_faults` names every set bit either way.
 
