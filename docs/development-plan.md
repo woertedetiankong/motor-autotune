@@ -38,6 +38,7 @@ Steps 1 to 8, B1, B2 and R1 need no hardware. Step 9 needs a document from the o
 - [ ] 12. `characterize` on the real servo: the first public result
 - [ ] 13. `tune`
 - [ ] 14. `check` across the Microduck's 15 servos, read-only
+- [ ] L1. Read-only sim-versus-real diagnosis of a running policy (later; not started)
 - [ ] 15. Release preparation
 
 Added 2026-12-06 for the BAM direction (`docs/PRD.md` section 14). The owner placed B1 and B2 before step 9. B3's place (after step 11) is proposed, not yet confirmed.
@@ -451,6 +452,20 @@ Motion experiments on the assembled robot are out of scope. A sweep on one joint
 
 **Stop and ask.** Before creating a public repository, pushing, or publishing a package.
 
+### Step L1. Read-only sim-versus-real diagnosis of a running policy (later; not started)
+
+Added 2026-12-08 with the owner (`docs/PRD.md` section 8, item 4, and section 12). It is labelled L1 so that step 15 (release preparation) keeps its number. It is not started and is not part of the servo stage.
+
+**Goal.** Show, joint by joint, where a policy running on the assembled robot diverges from simulation driven by the measured servo model, without servobench moving the robot.
+
+**What.**
+- A walking policy, for example Microduck's ONNX policy, runs on the assembled robot as it normally does, driven by the robot's own software. servobench sends no motion commands. It only records the joint commands and the readbacks (position, and speed, load, voltage and temperature where available) through the existing read-only path, as step 14's `check --no-motion` does (`describe`, `read`, `read_faults`). It never calls `run_experiment`, which turns torque off on exit.
+- The same command sequence is replayed in simulation through the measured servo model, using step R1's `servobench replay` with servobench's own model or the BAM export.
+- Output: a per-joint comparison with the error and its units, an overlay plot, the recorded conditions side by side, and a ranking of which joints or servos diverge most. It also says plainly what cannot be told apart; for example, a policy problem cannot be separated from a model problem without more data.
+- Needs real servo data from step 12 first. Which signals can be read at the policy's rate across 15 servos is measured in step 14.
+
+**Done when.** To be agreed with the owner after step 12.
+
 ### Steps for BAM
 
 The direction was agreed by the owner on 2026-12-06 (`docs/PRD.md` section 14). The owner confirmed the same day that B1 and B2 come before step 9; they need no hardware and run while step 9 waits for the register table. B3's place after step 11 is still a proposal.
@@ -525,6 +540,8 @@ Design choices in the servo stage that this depends on: the narrow adapter contr
 ## Notes for the next session
 
 Add dated, one-line notes here when a step leaves something the next session must know.
+
+- 2026-12-08: Added with the owner: step L1, a later-stage placeholder for a read-only sim-versus-real diagnosis of a deployed policy (`docs/PRD.md` section 8, item 4; open questions in section 12). Placed after the servo stage, before a whole leg or robot; labelled L1 so step 15 keeps its number. PRD section 10 gains a clarifying note that read-only recording of a policy the robot runs itself is not a multi-joint motion experiment. Not started; its "Done when" is agreed with the owner after step 12.
 
 - 2026-12-07: Owner's decisions: models are also scored across conditions (PRD section 14, item 5). Step R1 (`servobench replay`) is added before step 10 and needs no hardware; B3 runs every load at every kp and gains `fit-bam --holdout-log`; step 12 adds a second load and one table of errors within one condition, across kp and across load. No tolerance on these errors until the owner sets one from real data. `fit-bam` already scores across kp by default (it holds out the highest kp).
 

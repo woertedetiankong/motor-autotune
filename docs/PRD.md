@@ -89,7 +89,9 @@ The owner chose this order on 2026-11-15: easy to hard, and the Microduck rebuil
 1. **Servo stage.** Feetech HD1910 smart servo on the bench, then across the 15 servos of a Microduck rebuild. Host tool only.
 2. **FOC stage.** The owner's ServoHub firmware, first against its software-in-the-loop build and then on the board. Adds the board-side component, frequency-response measurement, and high-rate capture.
 3. **Loop-tuning stage.** Current, velocity and position loop tuning on boards with open firmware.
-4. **Later.** A portable board-side C module for other people's boards, then a whole leg, then a whole robot.
+4. **Later.** Added 2026-12-08 with the owner: the first later step is a read-only sim-versus-real diagnosis of a deployed policy, after the servo stage and before a whole leg or a whole robot. After it: a portable board-side C module for other people's boards, then a whole leg, then a whole robot.
+
+   The diagnosis: a walking policy, for example Microduck's ONNX policy, runs on the assembled robot as it normally does. servobench sends no motion commands. It only records the joint commands and the readbacks (position, and speed, load, voltage and temperature where available) through the existing read-only path. The same command sequence is then replayed in simulation through the measured servo model, servobench's own model or the BAM export. The output is a per-joint comparison: the error with units, an overlay plot, the recorded conditions side by side, and a ranking of which joints or servos diverge most. It also says plainly what cannot be told apart; for example, a policy problem cannot be separated from a model problem without more data. Why: simulation that does not match the real robot is a common sim-to-real failure, and this diagnosis does not depend on the training framework (Isaac, MuJoCo). It builds on step R1 (`servobench replay`), step 12 and step 14, and it needs real servo data from step 12 first (section 12). It stays within the rule that the tool only reads on the assembled Microduck and never calls `run_experiment`, which turns torque off on exit (section 10).
 
 Details of each target are in `docs/targets.md`.
 
@@ -104,7 +106,7 @@ Details of each target are in `docs/targets.md`.
 
 - MCP server, graphical interface, agent harness.
 - FOC inner-loop tuning.
-- Multi-joint motion experiments on an assembled robot. On the assembled Microduck the tool only reads.
+- Multi-joint motion experiments on an assembled robot. On the assembled Microduck the tool only reads. Clarified 2026-12-08 with the owner: read-only recording of a policy that the robot runs itself, with servobench sending no motion commands, is not a multi-joint motion experiment. This is the later diagnosis in section 8; it does not change this list.
 - Torque accuracy and efficiency measurement, which need a torque sensor or test stand.
 - The runtime-agent problems reported at the workshop: model latency, cost per task, precise contact, task-completion detection.
 
@@ -132,6 +134,7 @@ Details of each target are in `docs/targets.md`.
 - **BAM: order of steps.** Decided 2026-12-06: B1 (`export-bam`) and B2 (the fit loop), which need no hardware, come before step 9. B3 (acquisition on the bench) after step 11 is proposed, not yet confirmed.
 - **BAM: acquisition safety.** BAM's trajectories swing to ±90° and one drops the arm with torque off. Neither is assumed; each needs the owner's agreement on the bench.
 - **BAM: other HD1910 parameter sets.** Whether step 12 also compares the public HD1910 fits in JoyandAI's `microduck_rl` (section 14), and the licence of each parameter file before it is used or stored (GitHub reports JoyandAI's `microduck_rl` as Apache-2.0 and its `OpenMicroDuck` with no recognised licence; Luwu's not checked).
+- **Later: read-only sim-versus-real diagnosis of a deployed policy** (added 2026-12-08; section 8, plan step L1). Three open questions: when to start it (the proposal is after step 12 has real servo data); which signals the HD1910 can read at the policy's control rate (for example 50 Hz) across 15 servos, to be measured in step 14; and whether to support a MuJoCo export beyond the BAM export (step 8's export already writes a MuJoCo fragment, `servo_model_mujoco.xml`, for servobench's own model).
 
 ## 13. How to proceed
 
